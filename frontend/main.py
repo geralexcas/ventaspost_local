@@ -4,9 +4,13 @@ Manejo de rutas y navegación entre vistas.
 """
 
 import flet as ft
-from frontend.vistas.login import VistaLogin
-from frontend.vistas.menu import VistaMenu
-from frontend.vistas.usuarios import VistaUsuarios
+from frontend.views.login import LoginView
+from frontend.views.menu import MenuView
+from frontend.views.users import UsersView
+from frontend.views.articles import ArticlesView
+from frontend.views.inventory import InventoryAdjustmentView
+from frontend.views.alerts import AlertsView
+from frontend.services.session import obtener_sesion
 
 
 class VentasPOSApp:
@@ -29,42 +33,64 @@ class VentasPOSApp:
         self.page.title = "VentasPOS"
         self.page.theme_mode = ft.ThemeMode.LIGHT
         
-        # Inicializar sesión si no existe
-        if not hasattr(self.page.session, "store"):
-            self.page.session.store = {}
-        
         # Llamar manualmente al handler para la ruta inicial
         # Esto evita problemas de sincronización con navigate()
         self.on_route_change("/login")
     
-    def on_route_change(self, route: str):
+    def on_route_change(self, route):
         """
         Maneja cambios de ruta.
         Configura `page.on_route_change`, maneja `/login`, `/menu`, `/usuarios`
         RF-001, RF-004, RF-006, RF-007, RF-008
         
         Args:
-            route: Ruta actual
+            route: Ruta actual (str) o evento RouteChangeEvent de Flet
         """
+        if not isinstance(route, str):
+            route = route.route
+
         # Limpiar la página
         self.page.controls.clear()
         
         # Implementar redirección automática a /login sin token
-        token = self.page.session.store.get("token") or ""
+        token = obtener_sesion(self.page).get("token") or ""
         
         if route == "/login":
             # Siempre permitir login
-            VistaLogin(self.page)
+            LoginView(self.page)
         elif route == "/menu":
             if not token:
                 self.page.navigate("/login")
                 return
-            VistaMenu(self.page)
+            MenuView(self.page)
         elif route == "/usuarios":
             if not token:
                 self.page.navigate("/login")
                 return
-            VistaUsuarios(self.page)
+            UsersView(self.page)
+        elif route == "/articulos":
+            if not token:
+                self.page.navigate("/login")
+                return
+            ArticlesView(self.page)
+        elif route.startswith("/inventario"):
+            if not token:
+                self.page.navigate("/login")
+                return
+            partes = route.split("/")
+            articulo_id = None
+            if len(partes) > 2 and partes[2].isdigit():
+                articulo_id = int(partes[2])
+            if articulo_id is None:
+                # Sin artículo seleccionado, ir al listado
+                self.page.navigate("/articulos")
+                return
+            InventoryAdjustmentView(self.page, articulo_id=articulo_id)
+        elif route == "/alertas":
+            if not token:
+                self.page.navigate("/login")
+                return
+            AlertsView(self.page)
         else:
             # Ruta desconocida, redirigir a login
             self.page.navigate("/login")
@@ -82,7 +108,7 @@ class VentasPOSApp:
         self.page.controls.clear()
         
         # Navegar a login si no hay sesión
-        token = self.page.session.store.get("token") or ""
+        token = obtener_sesion(self.page).get("token") or ""
         if not token:
             self.page.navigate("/login")
         else:

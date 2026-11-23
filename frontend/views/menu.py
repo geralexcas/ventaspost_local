@@ -4,10 +4,13 @@ RF-002, RF-008
 """
 
 import flet as ft
-from frontend.servicios.api_cliente import APICliente
+from frontend.services.api_client import ApiClient
+from frontend.services.session import (
+    obtener_sesion, guardar_en_sesion, limpiar_sesion
+)
 
 
-class VistaMenu:
+class MenuView:
     """
     Vista principal que muestra el menú según el rol del usuario.
     
@@ -25,7 +28,7 @@ class VistaMenu:
             page: Objeto Page de Flet
         """
         self.page = page
-        self.api_cliente = APICliente()
+        self.api_cliente = ApiClient()
         
         # Configurar página
         self.page.title = "VentasPOS - Menú"
@@ -33,8 +36,9 @@ class VistaMenu:
         self.page.horizontal_alignment = ft.CrossAxisAlignment.CENTER
         
         # Obtener datos del usuario desde sesión
-        usuario = self.page.session.store.get("usuario", {})
-        token = self.page.session.store.get("token") or ""
+        sesion = obtener_sesion(self.page)
+        usuario = sesion.get("usuario", {}) or {}
+        token = sesion.get("token") or ""
         
         # Verificar si hay sesión válida
         if not token or not usuario:
@@ -44,12 +48,12 @@ class VistaMenu:
         # Verificar token con backend
         usuario_validado = self.api_cliente.get_me(token)
         if not usuario_validado:
-            self.page.session.clear()
+            limpiar_sesion(self.page)
             self.page.navigate("/login")
             return
         
         # Actualizar datos de usuario en sesión
-        self.page.session["usuario"] = usuario_validado
+        guardar_en_sesion(self.page, "usuario", usuario_validado)
         usuario = usuario_validado
         
         # Crear UI
@@ -78,6 +82,26 @@ class VistaMenu:
                 width=200
             )
         
+        # Botones de artículos e inventario (Spec 002)
+        self.btn_articulos = ft.FilledButton(
+            "Artículos",
+            on_click=lambda e: self.page.navigate("/articulos"),
+            width=200
+        )
+        self.btn_alertas = ft.FilledButton(
+            "Alertas de Stock",
+            on_click=lambda e: self.page.navigate("/alertas"),
+            width=200
+        )
+        # Ajuste de inventario: solo admin (escritura)
+        self.btn_inventario = None
+        if usuario.get("rol") == "admin":
+            self.btn_inventario = ft.FilledButton(
+                "Ajustar Inventario",
+                on_click=lambda e: self.page.navigate("/articulos"),
+                width=200
+            )
+        
         # Crear layout
         controles = [
             ft.Text("VentasPOS", size=24, weight=ft.FontWeight.BOLD),
@@ -91,6 +115,15 @@ class VistaMenu:
         
         if self.btn_usuarios:
             controles.append(self.btn_usuarios)
+            controles.append(ft.Divider(height=10, color=ft.Colors.TRANSPARENT))
+        
+        controles.append(self.btn_articulos)
+        controles.append(ft.Divider(height=10, color=ft.Colors.TRANSPARENT))
+        controles.append(self.btn_alertas)
+        controles.append(ft.Divider(height=10, color=ft.Colors.TRANSPARENT))
+        
+        if self.btn_inventario:
+            controles.append(self.btn_inventario)
             controles.append(ft.Divider(height=10, color=ft.Colors.TRANSPARENT))
         
         controles.append(self.btn_logout)
@@ -112,7 +145,7 @@ class VistaMenu:
         
         Llama APICliente.logout(), limpia sesión, navega a /login
         """
-        token = self.page.session.store.get("token") or ""
+        token = obtener_sesion(self.page).get("token") or ""
         
         if token:
             try:
@@ -121,11 +154,11 @@ class VistaMenu:
                 pass  # Ignorar error en logout, igual limpiamos sesión
         
         # Limpiar sesión
-        self.page.session.clear()
+        limpiar_sesion(self.page)
         
         # Navegar a login
         self.page.navigate("/login")
 
 
 # Exportar para importación
-VistaMenuClass = VistaMenu
+VistaMenuClass = MenuView

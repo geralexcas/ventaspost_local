@@ -4,11 +4,14 @@ RF-002, RF-006
 """
 
 import flet as ft
-from frontend.servicios.api_cliente import APICliente
+from frontend.services.api_client import ApiClient
+from frontend.services.session import (
+    obtener_sesion, guardar_en_sesion, limpiar_sesion
+)
 import re
 
 
-class VistaUsuarios:
+class UsersView:
     """
     Vista para gestión de usuarios (solo accesible por administradores).
     
@@ -26,7 +29,7 @@ class VistaUsuarios:
             page: Objeto Page de Flet
         """
         self.page = page
-        self.api_cliente = APICliente()
+        self.api_cliente = ApiClient()
         
         # Configurar página
         self.page.title = "VentasPOS - Gestionar Usuarios"
@@ -73,8 +76,9 @@ class VistaUsuarios:
         
         Si no es admin, redirige a /menu
         """
-        token = self.page.session.store.get("token") or ""
-        usuario = self.page.session.store.get("usuario", {})
+        sesion = obtener_sesion(self.page)
+        token = sesion.get("token") or ""
+        usuario = sesion.get("usuario", {}) or {}
         
         if not token or usuario.get("rol") != "admin":
             self.page.navigate("/menu")
@@ -83,7 +87,7 @@ class VistaUsuarios:
         # Validar token con backend
         usuario_validado = self.api_cliente.get_me(token)
         if not usuario_validado or usuario_validado.get("rol") != "admin":
-            self.page.session.clear()
+            limpiar_sesion(self.page)
             self.page.navigate("/login")
             return
     
@@ -147,7 +151,7 @@ class VistaUsuarios:
         Carga y muestra la lista de usuarios.
         RF-006: Consulta de usuarios
         """
-        token = self.page.session.store.get("token") or ""
+        token = obtener_sesion(self.page).get("token") or ""
         
         try:
             self.usuarios = self.api_cliente.listar_usuarios(token)
@@ -160,8 +164,9 @@ class VistaUsuarios:
     def actualizar_tabla(self):
         """Actualiza la tabla con los datos de usuarios."""
         rows = []
-        token = self.page.session.store.get("token") or ""
-        usuario_actual_id = self.page.session.store.get("usuario", {}).get("id", 0)
+        sesion = obtener_sesion(self.page)
+        token = sesion.get("token") or ""
+        usuario_actual_id = (sesion.get("usuario", {}) or {}).get("id", 0)
         
         for usuario in self.usuarios:
             usuario_id = usuario.get("id", 0)
@@ -198,7 +203,7 @@ class VistaUsuarios:
         correo = self.txt_correo.value
         clave = self.txt_clave.value
         rol = self.dd_rol.value
-        token = self.page.session.store.get("token") or ""
+        token = obtener_sesion(self.page).get("token") or ""
         
         # Validar campos
         if not correo or not clave or not rol:
@@ -249,7 +254,7 @@ class VistaUsuarios:
         Maneja el click en el botón de eliminar usuario.
         RF-006: Eliminación de usuarios
         """
-        token = self.page.session.store.get("token") or ""
+        token = obtener_sesion(self.page).get("token") or ""
         
         try:
             # Mostrar diálogo de confirmación
@@ -286,4 +291,4 @@ class VistaUsuarios:
 
 
 # Exportar para importación
-VistaUsuariosClass = VistaUsuarios
+VistaUsuariosClass = UsersView

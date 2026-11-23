@@ -1,0 +1,223 @@
+"""
+Servicio para la gestión de inventario y movimientos.
+RF-012: Valoración de Inventario (Promedio Ponderado)
+RF-014: Registro de Movimientos de Inventario
+Constitución: Punto 5 - Lógica de negocio en servicios.
+Constitución: Punto 8 - Montos exactos con Decimal y redondeo a 2 decimales.
+"""
+
+from decimal import Decimal, ROUND_HALF_UP
+from datetime import datetime, timezone
+from typing import Optional, Dict, Any, Union
+from sqlalchemy.orm import Session
+from fastapi import HTTPException, status
+from pydantic import ValidationError
+
+from backend.app.models import Article, InventoryMovement
+from backend.app.schemas.movements import InventoryAdjustmentRequest
+
+
+class InventoryService:
+    """Lógica de negocio para ajuste de inventario, cálculo de promedio ponderado y movimientos."""
+
+    @classmethod
+    def ajustar_inventario(
+        cls,
+        db: Session,
+        article_id: int,
+        ajuste_in: Union[InventoryAdjustmentRequest, Dict[str, Any]],
+        user_id: int,
+        reference: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """
+        Recalcula el costo promedio ponderado y stock de un artículo tras una compra/entrada.
+        RF-012: POST /api/v1/articles/{id}/adjust-inventory.
+        Usa bloqueo transaccional (with_for_update) sobre el artículo.
+        """
+        if isinstance(ajuste_in, dict):
+            try:
+                ajuste_in = InventoryAdjustmentRequest(**ajuste_in)
+            except ValidationError as exc:
+                # Contrato del servicio: validación fallida es error 422
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=str(exc.errors()[0].get("msg", "datos de ajuste inválidos"))
+                )
+
+        # 1. Obtener artículo con bloqueo dentro de la transacción
+        try:
+            article = db.query(Article).filter(Article.id == article_id).with_for_update().first()
+        except Exception:
+            # Fallback si el backend SQLite no soporta SELECT FOR UPDATE
+            article = db.query(Article).filter(Article.id == article_id).first()
+
+        if not article:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Artículo con ID {article_id} no encontrado"
+            )
+
+        if not article.active:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="No se puede ajustar el inventario de un artículo inactivo"
+            )
+
+        purchase_cost = Decimal(str(ajuste_in.purchase_cost))
+        quantity = Decimal(str(ajuste_in.quantity))
+
+        if purchase_cost < 0:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="costo_compra debe ser mayor o igual a 0"
+            )
+
+        if quantity <= 0:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="cantidad debe ser mayor a 0"
+            )
+
+        previous_stock = Decimal(str(article.stock))
+        previous_cost = Decimal(str(article.cost))
+
+        # 2. Fórmula de promedio ponderado:
+        # Nuevo costo promedio = (Costo actual * Stock actual + Costo nuevo * Cantidad nueva) / (Stock actual + Cantidad nueva)
+        # Si stock_actual = 0, el nuevo costo es costo_compra
+        if previous_stock <= Decimal("0"):
+            nuevo_costo = purchase_cost.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        else:
+            total_anterior = previous_stock * previous_cost
+            total_nuevo = quantity * purchase_cost
+            total_final = total_anterior + total_nuevo
+            stock_final = previous_stock + quantity
+            costo_promedio_crudo = total_final / stock_final
+            nuevo_costo = costo_promedio_crudo.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+        new_stock = (previous_stock + quantity).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+        total_cost = (new_stock * nuevo_costo).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+        # 3. Registrar el movimiento en movimientos_inventario (RF-014)
+        movimiento = InventoryMovement(
+            article_id=article.id,
+            type="entrada",
+            quantity=quantity,
+            unit_cost=purchase_cost,
+            previous_stock=previous_stock,
+            new_stock=new_stock,
+            user_id=user_id,
+            date=datetime.now(timezone.utc),
+            reference=reference
+        )
+        db.add(movimiento)
+
+        # 4. Actualizar artículo
+        article.cost = nuevo_costo
+        article.stock = new_stock
+        article.updated_at = datetime.now(timezone.utc)
+
+        db.commit()
+        db.refresh(article)
+
+        return {
+            "article_id": article.id,
+            "previous_cost": f"{previous_cost:.2f}",
+            "previous_stock": f"{previous_stock:.3f}",
+            "new_cost": f"{nuevo_costo:.2f}",
+            "new_stock": f"{new_stock:.3f}",
+            "total_cost": f"{total_cost:.2f}"
+        }
+
+    @staticmethod
+    def listar_movimientos_articulo(
+        db: Session,
+        article_id: int,
+        page: int = 1,
+        per_page: int = 50
+    ) -> Dict[str, Any]:
+        """
+        Lista el historial de movimientos de un artículo específico.
+        RF-014: GET /api/v1/articles/{id}/movements.
+        """
+        article = db.query(Article).filter(Article.id == article_id).first()
+        if not article:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Artículo con ID {article_id} no encontrado"
+            )
+
+        query = db.query(InventoryMovement).filter(
+            InventoryMovement.article_id == article_id
+        )
+
+        total = query.count()
+        page = max(1, page)
+        per_page = min(100, max(1, per_page))
+        offset = (page - 1) * per_page
+
+        movements = query.order_by(
+            InventoryMovement.date.desc(),
+            InventoryMovement.id.desc()
+        ).offset(offset).limit(per_page).all()
+
+        total_pages = (total + per_page - 1) // per_page if total > 0 else 0
+
+        return {
+            "movements": movements,
+            "total": total,
+            "page": page,
+            "per_page": per_page,
+            "total_pages": total_pages
+        }
+
+    @staticmethod
+    def listar_movimientos(
+        db: Session,
+        article_id: Optional[int] = None,
+        type: Optional[str] = None,
+        user_id: Optional[int] = None,
+        date_from: Optional[datetime] = None,
+        date_to: Optional[datetime] = None,
+        page: int = 1,
+        per_page: int = 50
+    ) -> Dict[str, Any]:
+        """
+        Lista movimientos de inventario con filtros y paginación.
+        RF-014: GET /api/v1/inventory-movements.
+        """
+        query = db.query(InventoryMovement)
+
+        if article_id is not None:
+            query = query.filter(InventoryMovement.article_id == article_id)
+
+        if type is not None:
+            query = query.filter(InventoryMovement.type == type)
+
+        if user_id is not None:
+            query = query.filter(InventoryMovement.user_id == user_id)
+
+        if date_from is not None:
+            query = query.filter(InventoryMovement.date >= date_from)
+
+        if date_to is not None:
+            query = query.filter(InventoryMovement.date <= date_to)
+
+        total = query.count()
+        page = max(1, page)
+        per_page = min(100, max(1, per_page))
+        offset = (page - 1) * per_page
+
+        movements = query.order_by(
+            InventoryMovement.date.desc(),
+            InventoryMovement.id.desc()
+        ).offset(offset).limit(per_page).all()
+
+        total_pages = (total + per_page - 1) // per_page if total > 0 else 0
+
+        return {
+            "movements": movements,
+            "total": total,
+            "page": page,
+            "per_page": per_page,
+            "total_pages": total_pages
+        }

@@ -1,0 +1,154 @@
+"""
+Vista de Artículos para VentasPOS.
+RF-010 (CRUD), RF-011 (listado/búsqueda), RF-012 (acceso a ajuste).
+Spec 002 - Fase 9 / T22.
+"""
+
+import flet as ft
+from frontend.services.api_client import ApiClient
+from frontend.services.session import obtener_sesion, guardar_en_sesion
+
+
+class ArticlesView:
+    """
+    Pantalla de gestión de artículos:
+    - Tabla de artículos con paginación simple.
+    - Formulario de creación (solo admin).
+    - Acceso a la pantalla de ajuste de inventario por artículo.
+    """
+
+    def __init__(self, page: ft.Page):
+        self.page = page
+        self.api_cliente = ApiClient()
+
+        self.page.title = "VentasPOS - Artículos"
+        self.page.vertical_alignment = ft.MainAxisAlignment.START
+        self.page.horizontal_alignment = ft.CrossAxisAlignment.CENTER
+
+        sesion = obtener_sesion(page)
+        self.token = sesion.get("token") or ""
+        self.usuario = sesion.get("usuario", {}) or {}
+
+        if not self.token:
+            self.page.navigate("/login")
+            return
+
+        # Formulario de creación (admin)
+        self.txt_nombre = ft.TextField(label="Nombre", width=200)
+        self.txt_unidad = ft.TextField(label="Unidad de medida", width=160)
+        self.txt_costo = ft.TextField(label="Costo", width=120)
+        self.txt_precio = ft.TextField(label="Precio", width=120)
+        self.txt_stock_minimo = ft.TextField(label="Stock mínimo", width=120)
+        self.txt_categoria = ft.TextField(label="Categoría", width=160)
+        self.btn_crear = ft.FilledButton("Crear Artículo", on_click=self.on_crear_click)
+
+        self.txt_error = ft.Text("", color=ft.Colors.RED, size=14)
+        self.txt_info = ft.Text("", color=ft.Colors.GREEN, size=14)
+
+        self.tabla = ft.DataTable(
+            columns=[
+                ft.DataColumn(ft.Text("Código")),
+                ft.DataColumn(ft.Text("Nombre")),
+                ft.DataColumn(ft.Text("Categoría")),
+                ft.DataColumn(ft.Text("Costo")),
+                ft.DataColumn(ft.Text("Precio")),
+                ft.DataColumn(ft.Text("Stock")),
+                ft.DataColumn(ft.Text("Mínimo")),
+                ft.DataColumn(ft.Text("Acciones")),
+            ],
+            rows=[],
+            width=900
+        )
+
+        self.cargar_articulos()
+
+        es_admin = self.usuario.get("rol") == "admin"
+        formulario = ft.Column([
+            ft.Text("Crear Nuevo Artículo", size=16, weight=ft.FontWeight.BOLD),
+            ft.Row([self.txt_nombre, self.txt_unidad, self.txt_categoria],
+                   wrap=True),
+            ft.Row([self.txt_costo, self.txt_precio, self.txt_stock_minimo],
+                   wrap=True),
+            self.btn_crear if es_admin else ft.Container(),
+            self.txt_error,
+            self.txt_info,
+        ], horizontal_alignment=ft.CrossAxisAlignment.CENTER) if es_admin else ft.Container()
+
+        self.contenido = ft.Column([
+            ft.Text("Gestión de Artículos", size=24, weight=ft.FontWeight.BOLD),
+            ft.Divider(height=10, color=ft.Colors.TRANSPARENT),
+            formulario,
+            self.tabla,
+            ft.FilledButton("Volver al Menú",
+                            on_click=lambda e: self.page.navigate("/menu"),
+                            width=200),
+        ], horizontal_alignment=ft.CrossAxisAlignment.CENTER, scroll=ft.ScrollMode.AUTO)
+
+        self.page.add(self.contenido)
+        self.page.update()
+
+    def cargar_articulos(self):
+        """Carga el listado de artículos en la tabla."""
+        self.tabla.rows = []
+        try:
+            data = self.api_cliente.listar_articulos(self.token)
+            for art in data.get("articles", []):
+                acciones = ft.Row([
+                    ft.TextButton("Ajustar",
+                                  on_click=lambda e, aid=art["id"]:
+                                  self.page.navigate(f"/inventario/{aid}")),
+                ])
+                self.tabla.rows.append(ft.DataRow(cells=[
+                    ft.DataCell(ft.Text(art.get("code", ""))),
+                    ft.DataCell(ft.Text(art.get("name", ""))),
+                    ft.DataCell(ft.Text(art.get("category") or "")),
+                    ft.DataCell(ft.Text(art.get("cost", ""))),
+                    ft.DataCell(ft.Text(art.get("price", ""))),
+                    ft.DataCell(ft.Text(art.get("stock", ""))),
+                    ft.DataCell(ft.Text(art.get("minimum_stock", ""))),
+                    ft.DataCell(acciones),
+                ]))
+        except Exception as ex:
+            self.txt_error.value = f"Error al cargar artículos: {ex}"
+        self.page.update()
+
+    def on_crear_click(self, e: ft.ControlEvent):
+        """Crea un artículo con los datos del formulario (solo admin)."""
+        name = (self.txt_nombre.value or "").strip()
+        unidad = (self.txt_unidad.value or "").strip()
+        cost = (self.txt_costo.value or "").strip()
+        price = (self.txt_precio.value or "").strip()
+        minimum_stock = (self.txt_stock_minimo.value or "0.000").strip()
+        category = (self.txt_categoria.value or "").strip() or None
+
+        if not name or not unidad or not cost or not price:
+            self.txt_error.value = "Nombre, unidad, costo y precio son obligatorios"
+            self.txt_info.value = ""
+            self.page.update()
+            return
+
+        datos = {
+            "name": name,
+            "unit_of_measure": unidad,
+            "cost": cost,
+            "price": price,
+            "minimum_stock": minimum_stock,
+            "category": category,
+        }
+
+        try:
+            self.api_cliente.crear_articulo(self.token, datos)
+            self.txt_info.value = "Artículo creado correctamente"
+            self.txt_error.value = ""
+            for campo in (self.txt_nombre, self.txt_unidad, self.txt_costo,
+                          self.txt_precio, self.txt_categoria):
+                campo.value = ""
+            self.cargar_articulos()
+        except Exception as ex:
+            self.txt_error.value = f"Error al crear artículo: {ex}"
+            self.txt_info.value = ""
+        self.page.update()
+
+
+# Exportar para importación
+VistaArticulosClass = ArticlesView

@@ -4,11 +4,12 @@ RF-001, RF-004, RF-008
 """
 
 import flet as ft
-from frontend.servicios.api_cliente import APICliente
+from frontend.services.api_client import ApiClient
+from frontend.services.session import guardar_en_sesion
 import re
 
 
-class VistaLogin:
+class LoginView:
     """
     Vista de login con formulario de autenticación.
     
@@ -27,7 +28,7 @@ class VistaLogin:
             page: Objeto Page de Flet
         """
         self.page = page
-        self.api_cliente = APICliente()
+        self.api_cliente = ApiClient()
         
         # Configurar página
         self.page.title = "VentasPOS - Login"
@@ -116,8 +117,8 @@ class VistaLogin:
             respuesta = self.api_cliente.login(email, password)
             
             # Guardar token y usuario en sesión
-            self.page.session["token"] = respuesta["token"]
-            self.page.session["usuario"] = respuesta["usuario"]
+            guardar_en_sesion(self.page, "token", respuesta["token"])
+            guardar_en_sesion(self.page, "usuario", respuesta["usuario"])
             
             # Limpiar mensaje de error
             self.mostrar_error("")
@@ -142,4 +143,4 @@ class VistaLogin:
 
 
 # Exportar para importación
-VistaLoginClass = VistaLogin
+VistaLoginClass = LoginView

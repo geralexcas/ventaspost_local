@@ -1,0 +1,257 @@
+"""
+Servicio para la gestión y CRUD de Artículos.
+RF-010: CRUD de Artículos
+RF-011: Búsqueda y Filtrado de Artículos
+Constitución: Punto 5 - Lógica de negocio en servicios.
+"""
+
+from decimal import Decimal
+from datetime import datetime, timezone
+from typing import Optional, Dict, Any, Union
+import re
+from sqlalchemy.orm import Session
+from sqlalchemy import func
+from fastapi import HTTPException, status
+
+from backend.app.models import Article, InventoryMovement
+from backend.app.schemas.articles import ArticleCreate, ArticleUpdate
+
+
+class ArticleService:
+    """Lógica de negocio para artículos e inventario."""
+
+    @staticmethod
+    def autogenerar_codigo(db: Session) -> str:
+        """
+        Autogenera el siguiente código secuencial con formato 'ART-XXXX' (4 dígitos).
+        Ejemplo: ART-0001, ART-0002.
+        RF-010: Formato ART- + número secuencial de 4 dígitos.
+        """
+        codigos = db.query(Article.code).filter(Article.code.like("ART-%")).all()
+        max_num = 0
+        for (code,) in codigos:
+            match = re.match(r"^ART-(\d+)$", code)
+            if match:
+                num = int(match.group(1))
+                if num > max_num:
+                    max_num = num
+
+        nuevo_num = max_num + 1
+        return f"ART-{nuevo_num:04d}"
+
+    @classmethod
+    def crear_articulo(cls, db: Session, articulo_in: Union[ArticleCreate, Dict[str, Any]]) -> Article:
+        """
+        Crea un nuevo artículo validando código interno y código de barras únicos.
+        RF-010: POST /api/v1/articles.
+        """
+        if isinstance(articulo_in, dict):
+            articulo_in = ArticleCreate(**articulo_in)
+
+        code = articulo_in.code
+        if not code or not code.strip():
+            code = cls.autogenerar_codigo(db)
+        else:
+            code = code.strip()
+
+        # Verificar unicidad de código
+        existente_codigo = db.query(Article).filter(Article.code == code).first()
+        if existente_codigo:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"El código '{code}' ya está en uso"
+            )
+
+        # Verificar unicidad de código de barras si se proporciona
+        barcode = articulo_in.barcode
+        if barcode:
+            existente_barras = db.query(Article).filter(Article.barcode == barcode).first()
+            if existente_barras:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=f"El código de barras '{barcode}' ya está en uso"
+                )
+
+        nuevo_articulo = Article(
+            code=code,
+            barcode=barcode,
+            name=articulo_in.name,
+            description=articulo_in.description,
+            cost=articulo_in.cost,
+            price=articulo_in.price,
+            stock=articulo_in.stock,
+            minimum_stock=articulo_in.minimum_stock,
+            unit_of_measure=articulo_in.unit_of_measure,
+            category=articulo_in.category,
+            active=articulo_in.active
+        )
+
+        db.add(nuevo_articulo)
+        db.commit()
+        db.refresh(nuevo_articulo)
+        return nuevo_articulo
+
+    @staticmethod
+    def listar_articulos(
+        db: Session,
+        name: Optional[str] = None,
+        code: Optional[str] = None,
+        barcode: Optional[str] = None,
+        category: Optional[str] = None,
+        active: Optional[bool] = None,
+        minimum_stock: Optional[Decimal] = None,
+        maximum_stock: Optional[Decimal] = None,
+        page: int = 1,
+        per_page: int = 50
+    ) -> Dict[str, Any]:
+        """
+        Lista artículos con paginación y filtros opcionales.
+        RF-011: GET /api/v1/articles.
+        """
+        query = db.query(Article)
+
+        if name:
+            query = query.filter(func.lower(Article.name).contains(name.strip().lower()))
+
+        if code:
+            query = query.filter(Article.code == code.strip())
+
+        if barcode:
+            query = query.filter(Article.barcode == barcode.strip())
+
+        if category:
+            query = query.filter(Article.category == category.strip())
+
+        if active is not None:
+            query = query.filter(Article.active == active)
+
+        if minimum_stock is not None:
+            query = query.filter(Article.stock >= Decimal(str(minimum_stock)))
+
+        if maximum_stock is not None:
+            query = query.filter(Article.stock <= Decimal(str(maximum_stock)))
+
+        total = query.count()
+
+        page = max(1, page)
+        per_page = min(100, max(1, per_page))
+        offset = (page - 1) * per_page
+
+        articles = query.order_by(Article.id.asc()).offset(offset).limit(per_page).all()
+        total_pages = (total + per_page - 1) // per_page if total > 0 else 0
+
+        return {
+            "articles": articles,
+            "total": total,
+            "page": page,
+            "per_page": per_page,
+            "total_pages": total_pages
+        }
+
+    @staticmethod
+    def obtener_articulo(db: Session, id: int) -> Article:
+        """
+        Obtiene un artículo por su identificador primario.
+        RF-010: GET /api/v1/articles/{id}.
+        """
+        article = db.query(Article).filter(Article.id == id).first()
+        if not article:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Artículo con ID {id} no encontrado"
+            )
+        return article
+
+    @classmethod
+    def actualizar_articulo(
+        cls,
+        db: Session,
+        id: int,
+        articulo_in: Union[ArticleUpdate, Dict[str, Any]]
+    ) -> Article:
+        """
+        Actualiza los campos permitidos de un artículo.
+        RF-010: PUT /api/v1/articles/{id}.
+        Rechaza intentos de modificar 'id', 'codigo' o 'codigo_barras' con 409 Conflict.
+        """
+        article = cls.obtener_articulo(db, id)
+
+        if isinstance(articulo_in, dict):
+            data = articulo_in
+        else:
+            data = articulo_in.model_dump(exclude_unset=True)
+
+        # Validar inmutabilidad de campos
+        if "id" in data and data["id"] is not None and data["id"] != article.id:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="El campo 'id' es inmutable y no puede modificarse"
+            )
+
+        if "code" in data and data["code"] is not None and data["code"] != article.code:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="El campo 'codigo' es inmutable y no puede modificarse"
+            )
+
+        if "barcode" in data and data["barcode"] is not None and data["barcode"] != article.barcode:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="El campo 'codigo_barras' es inmutable y no puede modificarse"
+            )
+
+        # Actualizar campos mutables
+        campos_mutables = [
+            "name", "description", "cost", "price", "stock",
+            "minimum_stock", "unit_of_measure", "category", "active"
+        ]
+        modificado = False
+        for campo in campos_mutables:
+            if campo in data and data[campo] is not None:
+                setattr(article, campo, data[campo])
+                modificado = True
+
+        if modificado:
+            article.updated_at = datetime.now(timezone.utc)
+            db.commit()
+            db.refresh(article)
+
+        return article
+
+    @classmethod
+    def eliminar_articulo(cls, db: Session, id: int, forzar_fisico: bool = False) -> Dict[str, Any]:
+        """
+        Elimina un artículo aplicando regla soft/hard delete:
+        - Si no tiene movimientos: borrado físico.
+        - Si tiene movimientos y forzar_fisico=True: error 409.
+        - Si tiene movimientos y forzar_fisico=False: soft-delete (activo=False).
+        RF-010 / Decisión D-004.
+        """
+        article = cls.obtener_articulo(db, id)
+
+        tiene_movimientos = db.query(InventoryMovement).filter(
+            InventoryMovement.article_id == id
+        ).count() > 0
+
+        if tiene_movimientos:
+            if forzar_fisico:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="No se puede eliminar físicamente un artículo con movimientos de inventario registrados"
+                )
+            article.active = False
+            article.updated_at = datetime.now(timezone.utc)
+            db.commit()
+            return {
+                "message": "Artículo desactivado correctamente",
+                "id": id,
+                "deletion_type": "logica"
+            }
+        else:
+            db.delete(article)
+            db.commit()
+            return {
+                "message": "Artículo eliminado físicamente",
+                "id": id,
+                "deletion_type": "fisica"
+            }
