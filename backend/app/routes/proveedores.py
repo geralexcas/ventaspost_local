@@ -1,6 +1,7 @@
 """
-Router de Proveedores para la Spec 003.
+Router de Proveedores para la Spec 003 y la Spec 006.
 Maneja endpoints CRUD para proveedores (solo accesibles por administradores).
+Spec 006, RF-062: NIT y cuenta bancaria, con campos de API en español.
 """
 from fastapi import APIRouter, Depends, HTTPException, status
 from typing import List, Optional
@@ -8,6 +9,7 @@ from pydantic import BaseModel, Field
 from backend.app.db import get_db
 from sqlalchemy.orm import Session
 from backend.app.models import User
+from backend.app.models.proveedor import Proveedor
 from backend.app.services.proveedores import (
     listar_proveedores,
     crear_proveedor,
@@ -31,6 +33,8 @@ class ProveedorCreateRequest(BaseModel):
     email: Optional[str] = Field(None, max_length=255)
     direccion: Optional[str] = Field(None, max_length=500)
     condiciones_pago: Optional[str] = Field(None, max_length=100)
+    nit: Optional[str] = Field(None, max_length=20)
+    cuenta_bancaria: Optional[str] = Field(None, max_length=34)
 
 
 class ProveedorUpdateRequest(BaseModel):
@@ -42,6 +46,8 @@ class ProveedorUpdateRequest(BaseModel):
     direccion: Optional[str] = Field(None, max_length=500)
     condiciones_pago: Optional[str] = Field(None, max_length=100)
     activo: Optional[bool] = Field(None)
+    nit: Optional[str] = Field(None, max_length=20)
+    cuenta_bancaria: Optional[str] = Field(None, max_length=34)
 
 
 class ProveedorResponse(BaseModel):
@@ -53,6 +59,8 @@ class ProveedorResponse(BaseModel):
     email: Optional[str] = None
     direccion: Optional[str] = None
     condiciones_pago: Optional[str] = None
+    nit: Optional[str] = None
+    cuenta_bancaria: Optional[str] = None
     activo: bool
     fecha_creacion: Optional[str] = None
 
@@ -67,18 +75,29 @@ class MessageResponse(BaseModel):
     mensaje: str
 
 
+def _a_respuesta(proveedor: Proveedor) -> ProveedorResponse:
+    """Convierte un Proveedor del modelo al esquema de respuesta."""
+    return ProveedorResponse(
+        id=proveedor.id,
+        nombre=proveedor.nombre,
+        contacto=proveedor.contacto,
+        telefono=proveedor.telefono,
+        email=proveedor.email,
+        direccion=proveedor.direccion,
+        condiciones_pago=proveedor.condiciones_pago,
+        nit=proveedor.nit,
+        cuenta_bancaria=proveedor.cuenta_bancaria,
+        activo=proveedor.activo,
+        fecha_creacion=proveedor.fecha_creacion.isoformat() if proveedor.fecha_creacion else None,
+    )
+
+
 # Dependencia para verificar que el usuario es admin
 async def verificar_admin(usuario: User = Depends(get_usuario_actual)) -> User:
     """
     Dependencia para verificar que el usuario tiene rol de administrador.
     RF-010: Acceso restringido a administradores para gestión de proveedores
-    
-    Args:
-        usuario: Usuario autenticado
-        
-    Returns:
-        El mismo usuario si es admin
-        
+
     Raises:
         HTTPException: 403 si no es admin
     """
@@ -96,35 +115,15 @@ async def listar_proveedores_endpoint(
     db: Session = Depends(get_db),
     nombre: Optional[str] = None,
     activo: Optional[bool] = None,
+    nit: Optional[str] = None,
 ):
     """
     Listar todos los proveedores.
     RF-010: Gestión de proveedores (solo admin)
-    
-    Args:
-        nombre: Filtrar por nombre (búsqueda parcial)
-        activo: Filtrar por estado activo/inactivo
-        
-    Returns:
-        Lista de proveedores
+    RF-062: filtro `nit` exacto sobre la forma normalizada.
     """
-    proveedores = listar_proveedores(db, activo=activo, nombre=nombre)
-    return ProveedorListResponse(
-        proveedores=[
-            ProveedorResponse(
-                id=p.id,
-                nombre=p.nombre,
-                contacto=p.contacto,
-                telefono=p.telefono,
-                email=p.email,
-                direccion=p.direccion,
-                condiciones_pago=p.condiciones_pago,
-                activo=p.activo,
-                fecha_creacion=p.fecha_creacion.isoformat() if p.fecha_creacion else None,
-            )
-            for p in proveedores
-        ]
-    )
+    proveedores = listar_proveedores(db, activo=activo, nombre=nombre, nit=nit)
+    return ProveedorListResponse(proveedores=[_a_respuesta(p) for p in proveedores])
 
 
 @router.get("/proveedores/{proveedor_id}", response_model=ProveedorResponse)
@@ -136,28 +135,11 @@ async def obtener_proveedor_endpoint(
     """
     Obtener un proveedor por ID.
     RF-010: Consulta de proveedores (solo admin)
-    
-    Args:
-        proveedor_id: ID del proveedor a obtener
-        
-    Returns:
-        Datos del proveedor
-        
+
     Raises:
         HTTPException: 404 si proveedor no existe
     """
-    proveedor = obtener_proveedor(db, proveedor_id)
-    return ProveedorResponse(
-        id=proveedor.id,
-        nombre=proveedor.nombre,
-        contacto=proveedor.contacto,
-        telefono=proveedor.telefono,
-        email=proveedor.email,
-        direccion=proveedor.direccion,
-        condiciones_pago=proveedor.condiciones_pago,
-        activo=proveedor.activo,
-        fecha_creacion=proveedor.fecha_creacion.isoformat() if proveedor.fecha_creacion else None,
-    )
+    return _a_respuesta(obtener_proveedor(db, proveedor_id))
 
 
 @router.post("/proveedores", response_model=ProveedorResponse, status_code=status.HTTP_201_CREATED)
@@ -169,19 +151,9 @@ async def crear_proveedor_endpoint(
     """
     Crear un nuevo proveedor.
     RF-010: Creación de proveedores (solo admin)
-    
-    Validación:
-    - Nombre obligatorio y único
-    - Formato de email si se proporciona
-    
-    Args:
-        request: Datos del proveedor a crear
-        
-    Returns:
-        Datos del proveedor creado
-        
+
     Raises:
-        HTTPException: 409 si nombre ya existe
+        HTTPException: 409 si nombre o NIT ya existen
         HTTPException: 422 si formato inválido
     """
     proveedor = crear_proveedor(
@@ -192,18 +164,10 @@ async def crear_proveedor_endpoint(
         email=request.email,
         direccion=request.direccion,
         condiciones_pago=request.condiciones_pago,
+        nit=request.nit,
+        cuenta_bancaria=request.cuenta_bancaria,
     )
-    return ProveedorResponse(
-        id=proveedor.id,
-        nombre=proveedor.nombre,
-        contacto=proveedor.contacto,
-        telefono=proveedor.telefono,
-        email=proveedor.email,
-        direccion=proveedor.direccion,
-        condiciones_pago=proveedor.condiciones_pago,
-        activo=proveedor.activo,
-        fecha_creacion=proveedor.fecha_creacion.isoformat() if proveedor.fecha_creacion else None,
-    )
+    return _a_respuesta(proveedor)
 
 
 @router.put("/proveedores/{proveedor_id}", response_model=ProveedorResponse)
@@ -216,17 +180,11 @@ async def actualizar_proveedor_endpoint(
     """
     Actualizar un proveedor existente.
     RF-010: Actualización de proveedores (solo admin)
-    
-    Args:
-        proveedor_id: ID del proveedor a actualizar
-        request: Datos actualizados del proveedor
-        
-    Returns:
-        Datos del proveedor actualizado
-        
+    RF-062: nit y cuenta_bancaria con cadena vacía borran el valor.
+
     Raises:
         HTTPException: 404 si proveedor no existe
-        HTTPException: 409 si nombre ya existe
+        HTTPException: 409 si nombre o NIT ya existen
         HTTPException: 422 si formato inválido
     """
     proveedor = actualizar_proveedor(
@@ -239,18 +197,10 @@ async def actualizar_proveedor_endpoint(
         direccion=request.direccion,
         condiciones_pago=request.condiciones_pago,
         activo=request.activo,
+        nit=request.nit,
+        cuenta_bancaria=request.cuenta_bancaria,
     )
-    return ProveedorResponse(
-        id=proveedor.id,
-        nombre=proveedor.nombre,
-        contacto=proveedor.contacto,
-        telefono=proveedor.telefono,
-        email=proveedor.email,
-        direccion=proveedor.direccion,
-        condiciones_pago=proveedor.condiciones_pago,
-        activo=proveedor.activo,
-        fecha_creacion=proveedor.fecha_creacion.isoformat() if proveedor.fecha_creacion else None,
-    )
+    return _a_respuesta(proveedor)
 
 
 @router.delete("/proveedores/{proveedor_id}", response_model=MessageResponse)
@@ -262,15 +212,9 @@ async def eliminar_proveedor_endpoint(
     """
     Eliminar un proveedor.
     RF-010: Eliminación de proveedores (solo admin)
-    
+
     Restricción: No se puede eliminar un proveedor que tenga artículos asociados.
-    
-    Args:
-        proveedor_id: ID del proveedor a eliminar
-        
-    Returns:
-        Mensaje de éxito
-        
+
     Raises:
         HTTPException: 400 si tiene artículos asociados
         HTTPException: 404 si proveedor no existe

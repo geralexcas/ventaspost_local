@@ -15,6 +15,7 @@ MIGRACIONES_REGISTRADAS = [
     "004_rename_articles_columns_to_english",
     "005_create_proveedores",
     "006_create_clientes",
+    "007_rename_proveedores_to_suppliers",
 ]
 
 
@@ -79,4 +80,36 @@ def aplicar_migraciones(db_or_path: Optional[Union[str, sqlite3.Connection]] = N
     return aplicadas
 
 
-__all__ = ["aplicar_migraciones", "MIGRACIONES_REGISTRADAS"]
+def hay_migraciones_pendientes(ruta: str) -> bool:
+    """Indica si la base en `ruta` tiene migraciones registradas sin aplicar."""
+    conn = sqlite3.connect(ruta)
+    try:
+        existe = conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='_migraciones'"
+        ).fetchone()
+        if not existe:
+            return True
+        aplicadas = {fila[0] for fila in conn.execute("SELECT version FROM _migraciones")}
+    finally:
+        conn.close()
+    return any(m not in aplicadas for m in MIGRACIONES_REGISTRADAS)
+
+
+def aplicar_migraciones_con_respaldo(ruta: str) -> list[str]:
+    """
+    Copia la base a `.bak-<fecha>` si hay migraciones pendientes y luego las aplica.
+    Spec 006, RF-060: si la copia falla, la excepción se propaga y no se migra.
+    """
+    from backend.app.migrations.backup import crear_respaldo
+
+    if os.path.isfile(ruta) and hay_migraciones_pendientes(ruta):
+        crear_respaldo(ruta)
+    return aplicar_migraciones(ruta)
+
+
+__all__ = [
+    "aplicar_migraciones",
+    "aplicar_migraciones_con_respaldo",
+    "hay_migraciones_pendientes",
+    "MIGRACIONES_REGISTRADAS",
+]

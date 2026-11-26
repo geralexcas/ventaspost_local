@@ -70,10 +70,11 @@ def inicializar_bd():
     Se ejecuta al iniciar la aplicación.
     """
     from backend.app.models import Role, Article, InventoryMovement, Proveedor, Cliente
-    from backend.app.migrations import aplicar_migraciones
+    from backend.app.migrations import aplicar_migraciones_con_respaldo
     
-    # Aplicar migraciones versionadas pendientes (antes de create_all para renombrar tablas legadas)
-    aplicar_migraciones(DB_PATH)
+    # Respaldo previo a migrar (Spec 006, RF-060) y luego migraciones pendientes
+    # (antes de create_all para renombrar tablas legadas)
+    aplicar_migraciones_con_respaldo(DB_PATH)
 
     # Crear las tablas que aún no existen
     Base.metadata.create_all(bind=engine)
