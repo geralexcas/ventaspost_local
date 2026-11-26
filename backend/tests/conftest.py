@@ -4,6 +4,16 @@ Fixtures para tests de la Spec 001: Autenticación y Gestión de Usuarios.
 
 import pytest
 import os
+import atexit
+import shutil
+import tempfile
+
+# Aislar la base de datos de los tests: backend.app.db lee RUTA_DATOS al importarse.
+# Sin esto, los tests que importan `engine` de db.py borran la base de producción.
+_RUTA_DATOS_TESTS = tempfile.mkdtemp(prefix="ventaspos_tests_")
+os.environ["RUTA_DATOS"] = _RUTA_DATOS_TESTS
+atexit.register(shutil.rmtree, _RUTA_DATOS_TESTS, ignore_errors=True)
+
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, Session

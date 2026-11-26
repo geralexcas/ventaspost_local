@@ -45,10 +45,13 @@ class ProveedoresView:
         self.txt_email = ft.TextField(label="Email", width=250)
         self.txt_direccion = ft.TextField(label="Dirección", width=250, multiline=True, min_lines=2, max_lines=3)
         self.txt_condiciones_pago = ft.TextField(label="Condiciones de Pago", width=250)
+        self.txt_nit = ft.TextField(label="NIT", width=250)
+        self.txt_cuenta_bancaria = ft.TextField(label="Cuenta bancaria", width=250)
         self.txt_error = ft.Text("", color=ft.Colors.RED, size=14)
         
         # Tabla de proveedores
         self.tabla_proveedores = ft.DataTable(
+            heading_row_height=48,
             columns=[
                 ft.DataColumn(ft.Text("ID")),
                 ft.DataColumn(ft.Text("Nombre")),
@@ -57,6 +60,8 @@ class ProveedoresView:
                 ft.DataColumn(ft.Text("Email")),
                 ft.DataColumn(ft.Text("Dirección")),
                 ft.DataColumn(ft.Text("Condiciones Pago")),
+                ft.DataColumn(ft.Text("NIT")),
+                ft.DataColumn(ft.Text("Cuenta bancaria")),
                 ft.DataColumn(ft.Text("Activo")),
                 ft.DataColumn(ft.Text("Acciones")),
             ],
@@ -94,56 +99,61 @@ class ProveedoresView:
         # Cargar proveedores
         self.cargar_proveedores()
         
-        # Botón para refrescar
-        btn_refrescar = ft.FilledButton(
-            "Refrescar",
-            on_click=lambda e: self.cargar_proveedores(),
-            width=150
-        )
-        
-        # Formulario de creación/actualización
-        formulario = ft.Column(
+        # Barra superior fija: volver al menú y guardar (siempre visibles)
+        barra_superior = ft.Row(
             [
-                ft.Text("Proveedor", size=16, weight=ft.FontWeight.BOLD),
-                ft.Divider(height=10, color=ft.Colors.TRANSPARENT),
-                ft.Row([self.txt_nombre], alignment=ft.MainAxisAlignment.CENTER),
-                ft.Row([self.txt_contacto], alignment=ft.MainAxisAlignment.CENTER),
-                ft.Row([self.txt_telefono], alignment=ft.MainAxisAlignment.CENTER),
-                ft.Row([self.txt_email], alignment=ft.MainAxisAlignment.CENTER),
-                ft.Row([self.txt_direccion], alignment=ft.MainAxisAlignment.CENTER),
-                ft.Row([self.txt_condiciones_pago], alignment=ft.MainAxisAlignment.CENTER),
-                self.txt_error,
-                ft.Divider(height=10, color=ft.Colors.TRANSPARENT),
+                ft.FilledButton(
+                    "Volver al Menú",
+                    on_click=lambda e: self.page.navigate("/menu"),
+                    width=150
+                ),
+                ft.Text("Gestión de Proveedores", size=20, weight=ft.FontWeight.BOLD),
                 ft.FilledButton(
                     "Guardar Proveedor",
                     on_click=self.on_guardar_click,
                     width=150
-                )
+                ),
             ],
-            alignment=ft.MainAxisAlignment.CENTER,
-            horizontal_alignment=ft.CrossAxisAlignment.CENTER
+            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
         )
-        
-        # Layout principal
+
+        # Formulario de datos del proveedor
+        formulario = ft.Column(
+            [
+                ft.Text("Datos del proveedor", size=16, weight=ft.FontWeight.BOLD),
+                self.txt_nombre,
+                self.txt_contacto,
+                self.txt_telefono,
+                self.txt_email,
+                self.txt_direccion,
+                self.txt_condiciones_pago,
+                self.txt_nit,
+                self.txt_cuenta_bancaria,
+                self.txt_error,
+            ],
+            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+            scroll=ft.ScrollMode.AUTO,
+            expand=True,
+        )
+
+        # Tabla con scroll horizontal (ocupa el resto de la pantalla)
+        tabla = ft.Row(
+            [self.tabla_proveedores],
+            scroll=ft.ScrollMode.AUTO,
+        )
+
+        # Layout principal: barra arriba, tabla y formulario debajo
         self.page.add(
             ft.Column(
                 [
-                    ft.Text("Gestión de Proveedores", size=20, weight=ft.FontWeight.BOLD),
+                    barra_superior,
                     ft.Divider(height=10, color=ft.Colors.TRANSPARENT),
-                    ft.Row([btn_refrescar], alignment=ft.MainAxisAlignment.CENTER),
+                    tabla,
                     ft.Divider(height=10, color=ft.Colors.TRANSPARENT),
-                    self.tabla_proveedores,
-                    ft.Divider(height=20, color=ft.Colors.TRANSPARENT),
                     formulario,
-                    ft.Divider(height=20, color=ft.Colors.TRANSPARENT),
-                    ft.FilledButton(
-                        "Volver al Menú",
-                        on_click=lambda e: self.page.navigate("/menu"),
-                        width=150
-                    )
                 ],
-                alignment=ft.MainAxisAlignment.START,
-                horizontal_alignment=ft.CrossAxisAlignment.CENTER
+                expand=True,
+                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
             )
         )
         self.page.update()
@@ -153,7 +163,8 @@ class ProveedoresView:
         token = obtener_sesion(self.page).get("token") or ""
         
         try:
-            self.proveedores = self.api_cliente.listar_proveedores(token)
+            data = self.api_cliente.listar_proveedores(token)
+            self.proveedores = data.get("proveedores", [])
             self.actualizar_tabla()
             self.page.update()
         except Exception as ex:
@@ -171,6 +182,8 @@ class ProveedoresView:
             email = prov.get("email", "") or "-"
             direccion = prov.get("direccion", "") or "-"
             condiciones_pago = prov.get("condiciones_pago", "") or "-"
+            nit = prov.get("nit", "") or "-"
+            cuenta_bancaria = prov.get("cuenta_bancaria", "") or "-"
             activo = "Sí" if prov.get("activo", False) else "No"
             
             # Botones de editar/eliminar
@@ -181,7 +194,7 @@ class ProveedoresView:
                 icon_color=ft.Colors.RED
             )
             btn_editar = ft.IconButton(
-                icon=ft.EDIT,
+                icon=ft.Icons.EDIT,
                 tooltip="Editar proveedor",
                 on_click=lambda e, pid=prov_id: self.on_editar_click(pid),
                 icon_color=ft.Colors.BLUE
@@ -197,6 +210,8 @@ class ProveedoresView:
                         ft.DataCell(ft.Text(email)),
                         ft.DataCell(ft.Text(direccion)),
                         ft.DataCell(ft.Text(condiciones_pago)),
+                        ft.DataCell(ft.Text(nit)),
+                        ft.DataCell(ft.Text(cuenta_bancaria)),
                         ft.DataCell(ft.Text(activo)),
                         ft.DataCell(ft.Row([btn_editar, btn_eliminar], alignment=ft.MainAxisAlignment.END)),
                     ]
@@ -214,6 +229,8 @@ class ProveedoresView:
         email = self.txt_email.value or None
         direccion = self.txt_direccion.value or None
         condiciones_pago = self.txt_condiciones_pago.value or None
+        nit = self.txt_nit.value or None
+        cuenta_bancaria = self.txt_cuenta_bancaria.value or None
         
         # Validar campos obligatorios
         if not nombre:
@@ -226,7 +243,10 @@ class ProveedoresView:
         try:
             # Intentar crear (si no tiene ID es crear, si tiene es actualizar)
             # Por simplicidad, siempre intentamos crear con el ID si existe
-            respuesta = self.api_cliente.crear_proveedor(token, nombre, contacto, telefono, email, direccion, condiciones_pago)
+            respuesta = self.api_cliente.crear_proveedor(
+                token, nombre, contacto, telefono, email, direccion, condiciones_pago,
+                nit=nit, cuenta_bancaria=cuenta_bancaria
+            )
             
             # Limpiar formulario
             self.txt_nombre.value = ""
@@ -235,6 +255,8 @@ class ProveedoresView:
             self.txt_email.value = ""
             self.txt_direccion.value = ""
             self.txt_condiciones_pago.value = ""
+            self.txt_nit.value = ""
+            self.txt_cuenta_bancaria.value = ""
             self.txt_error.value = ""
             
             # Recargar lista de proveedores
@@ -262,6 +284,8 @@ class ProveedoresView:
             self.txt_email.value = prov.get("email") or ""
             self.txt_direccion.value = prov.get("direccion") or ""
             self.txt_condiciones_pago.value = prov.get("condiciones_pago") or ""
+            self.txt_nit.value = prov.get("nit") or ""
+            self.txt_cuenta_bancaria.value = prov.get("cuenta_bancaria") or ""
             self.txt_error.value = ""
             self.page.update()
     

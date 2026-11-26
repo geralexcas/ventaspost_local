@@ -8,6 +8,7 @@ from frontend.views.login import LoginView
 from frontend.views.menu import MenuView
 from frontend.views.users import UsersView
 from frontend.views.articles import ArticlesView
+from frontend.views.proveedores import ProveedoresView
 from frontend.views.inventory import InventoryAdjustmentView
 from frontend.views.alerts import AlertsView
 from frontend.services.session import obtener_sesion
@@ -73,6 +74,11 @@ class VentasPOSApp:
                 self.page.navigate("/login")
                 return
             ArticlesView(self.page)
+        elif route == "/proveedores":
+            if not token:
+                self.page.navigate("/login")
+                return
+            ProveedoresView(self.page)
         elif route.startswith("/inventario"):
             if not token:
                 self.page.navigate("/login")

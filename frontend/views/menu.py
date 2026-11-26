@@ -88,6 +88,13 @@ class MenuView:
             on_click=lambda e: self.page.navigate("/articulos"),
             width=200
         )
+        self.btn_proveedores = None
+        if usuario.get("rol") == "admin":
+            self.btn_proveedores = ft.FilledButton(
+                "Proveedores",
+                on_click=lambda e: self.page.navigate("/proveedores"),
+                width=200
+            )
         self.btn_alertas = ft.FilledButton(
             "Alertas de Stock",
             on_click=lambda e: self.page.navigate("/alertas"),
@@ -119,6 +126,9 @@ class MenuView:
         
         controles.append(self.btn_articulos)
         controles.append(ft.Divider(height=10, color=ft.Colors.TRANSPARENT))
+        if self.btn_proveedores:
+            controles.append(self.btn_proveedores)
+            controles.append(ft.Divider(height=10, color=ft.Colors.TRANSPARENT))
         controles.append(self.btn_alertas)
         controles.append(ft.Divider(height=10, color=ft.Colors.TRANSPARENT))
         
