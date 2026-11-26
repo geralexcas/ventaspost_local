@@ -1,19 +1,21 @@
 # Spec Activa
 
-**Spec actual**: [002-gestion-articulos-inventario](./002-gestion-articulos-inventario/spec.md)
+**Spec actual**: **005 - Alta de artículo con compra y números de serie**
 
-**Nombre**: Gestión de Artículos e Inventario
+**Nombre**: Alta de artículo con compra y números de serie
 
-**Descripción**: Sistema de gestión de artículos con inventario en tiempo real, valoración a **promedio ponderado**, control de stock mínimo, alertas de productos por agotarse, soporte para **códigos de barras EAN-13** y exportación/importación CSV.
+**Descripción**: Alta de artículo con cantidad comprada, costo y proveedor opcional. La compra genera movimiento `entrada` y recalcula el costo promedio ponderado. Los artículos rastreables por número de serie registran un serial por unidad.
 
-**Estado**: 🟡 En progreso
+**Estado**: 🟡 Activa (pendiente de implementación). Tareas T1–T24 pendientes.
 **Versión**: 1.0
 
-**Fecha de inicio**: 2026-11-10
+**Fecha de inicio**: 2026-11-24
 
 **Responsable**: GeralexCas
 
-**Dependencias**: Spec 001 - Autenticación y Gestión de Usuarios (Completada)
+**Dependencias**: Spec 002 (completada), Spec 003 y Spec 006 (completadas; tabla `suppliers` disponible).
+
+**Última spec cerrada**: **006 - Datos fiscales y bancarios del proveedor** (versión 1.1, completada 2026-11-24, 463 pruebas en verde).
 
 ---
 
@@ -21,9 +23,9 @@
 
 Antes de implementar cualquier código, leer:
 1. [`docs/constitution.md`](../docs/constitution.md) - Reglas del proyecto
-2. [`specs/002-gestion-articulos-inventario/spec.md`](./002-gestion-articulos-inventario/spec.md) - Requisitos funcionales
-3. [`specs/002-gestion-articulos-inventario/plan.md`](./002-gestion-articulos-inventario/plan.md) - Plan de implementación
-4. [`specs/002-gestion-articulos-inventario/tasks.md`](./002-gestion-articulos-inventario/tasks.md) - Tareas detalladas
+2. [`specs/005-compra-articulos-seriales/spec005.md`](./005-compra-articulos-seriales/spec005.md) - Requisitos funcionales
+3. [`specs/005-compra-articulos-seriales/plan.md`](./005-compra-articulos-seriales/plan.md) - Plan de implementación
+4. [`specs/005-compra-articulos-seriales/tasks.md`](./005-compra-articulos-seriales/tasks.md) - Tareas detalladas
 
 ---
 
@@ -34,16 +36,22 @@ Antes de implementar cualquier código, leer:
 - [ ] He revisado el plan de implementación
 - [ ] Tengo todas las dependencias instaladas
 - [ ] Mi entorno de desarrollo está configurado
-- [ ] Spec 001 (Autenticación) está completada y funcionando
+- [x] Spec 004 (Utilidad admin) completada en Linux
+- [x] Spec 006 completada (tabla `suppliers` lista para la FK `supplier_id`)
 
 ---
 
 ## Siguientes Pasos
 
-1. Completar todas las tareas en [`tasks.md`](./002-gestion-articulos-inventario/tasks.md)
-2. Ejecutar `pytest -q` y confirmar que todos los tests pasan
-3. Ejecutar `flet test --app frontend` y confirmar que todos los tests pasan
-4. Actualizar este archivo a "Completado" cuando la spec esté lista
+1. Implementar la spec 005 por fases, empezando por la Fase 1 (migración 008 y modelos). Tests primero.
+2. Pendiente transversal: T20 de la spec 004 (verificación manual en Windows).
+
+**Cola de specs**: 005 (activa).
+
+> Notas para 005 (verificadas antes de activar):
+> - `articles` aún no tiene `supplier_id` ni `serial_tracked`; la migración 008 los añade.
+> - El modelo de proveedor se llama `Proveedor` (tabla `suppliers`), no `Supplier` como sugiere el plan. Se mantiene el nombre de clase existente.
+> - La spec 002 se cerró con `pytest -q` en verde: 242 pruebas. Ver `specs/CHANGES-002.md`, versión 1.1.
 
 ---
 
@@ -54,3 +62,12 @@ Antes de implementar cualquier código, leer:
 | 2026-11-10 | Spec 002 creada | GeralexCas |
 | 2026-11-10 | Spec 001 completada | GeralexCas |
 | 2026-11-10 | Spec 002 activada | GeralexCas |
+| 2026-11-18 | Spec 002 completada (criterios marcados, UI verificada con pytest) | GeralexCas |
+| 2026-11-20 | Spec 004 creada, spec 001 modificada (RF-001, RF-005, RF-009) | GeralexCas |
+| 2026-11-20 | Spec 004 activada (plan y tasks listos) | GeralexCas |
+| 2026-11-22 | Spec 004 completada en Linux (367 pruebas en verde; T20 Windows pendiente) | GeralexCas |
+| 2026-11-22 | Spec 003 cerrada (versión 1.0, tareas completadas); cambios fiscales movidos a spec 006 | GeralexCas |
+| 2026-11-22 | Spec 006 creada y activada (datos fiscales y bancarios del proveedor) | GeralexCas |
+| 2026-11-22 | Spec 005 creada (pendiente, depende de 006) | GeralexCas |
+| 2026-11-24 | Spec 006 completada (Fases 5 y 6; 463 pruebas en verde; respaldo previo a migrar conectado en arranque) | GeralexCas |
+| 2026-11-24 | Spec 005 activada | GeralexCas |

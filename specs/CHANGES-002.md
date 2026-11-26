@@ -20,12 +20,65 @@ Este documento registra los cambios y decisiones relacionados con la **Spec 002:
 - Creación de tareas detalladas
 
 **Archivos creados:**
-- `specs/002-gestion-articulos-inventario/spec.md`
+- `specs/002-gestion-articulos-inventario/spec002.md`
 - `specs/002-gestion-articulos-inventario/plan.md`
 - `specs/002-gestion-articulos-inventario/tasks.md`
 
 **Dependencias:**
 - Spec 001: Autenticación y Gestión de Usuarios (Completada)
+
+---
+
+### Versión 1.1 (2026-11-18) — Nota explicativa
+**Estado**: Completada
+**Responsable**: GeralexCas
+
+**Por qué hubo cambios después de cerrar la implementación:**
+Antes de crear la spec 003 se revisó la estructura del proyecto. Se encontraron tres problemas: árboles de código duplicados (`models/` y `modelos/`, `schemas/` y `esquemas/`, `api/v1/endpoints/` y `rutas/`), nombres de archivo de spec inconsistentes y dependencia de un comando de UI que no existe en la versión de Flet instalada.
+
+**Cambios aplicados:**
+
+1. **Un solo árbol de código, en inglés.** Se eliminaron las carpetas duplicadas y se dejó la estructura en inglés: `models/`, `schemas/`, `routes/`, `services/`, `migrations/` y, en el frontend, `views/` y `services/`. Motivo: estándar del proyecto y evitar mezclar idiomas. La constitución (punto 6) y `AGENTS.md` se actualizaron para reflejarlo.
+
+2. **Clases, rutas HTTP y tablas en inglés.**
+   - Clases: `Articulo` → `Article`, `ServicioArticulos` → `ArticleService`, `VistaLogin` → `LoginView`, `APICliente` → `ApiClient`, entre otras.
+   - Rutas: `/api/v1/articulos` → `/api/v1/articles`, `/api/v1/movimientos-inventario` → `/api/v1/inventory-movements`, `/api/v1/usuarios` → `/api/v1/users`, y sus segmentos.
+   - Tablas: `articulos` → `articles`, `movimientos_inventario` → `inventory_movements`, `usuarios` → `users`, `tokens_sesion` → `session_tokens`.
+   - Las tablas se renombran mediante las migraciones `002` y `003`. Ambas renombran solo si la tabla antigua existe y la nueva no, así que son seguras en bases con datos. `inicializar_bd` ahora aplica migraciones antes de `create_all`, para que no se creen tablas vacías junto a las antiguas.
+   - La migración `001` cambió la referencia de `usuarios` a `users` en la clave foránea de movimientos. Es el único cambio sobre una migración ya escrita. Solo afecta a instalaciones nuevas; en bases existentes, la migración `003` actualiza la referencia.
+
+3. **Nombres de archivo de spec.** Cada spec usa su número: `spec001.md` y `spec002.md`. Antes, 001 usaba `spec.md`. `docs/guia.md` lo documenta.
+
+4. **Verificación de UI con pytest, no con `flet test`.** El comando `flet test --app frontend` no existe en `flet` 1.1.2. En esa versión, `flet test` pide una plataforma y ejecuta pruebas de integración de Flutter, que requieren el SDK de Flutter. La UI se verifica ahora con `pytest -q frontend/tests` (25 pruebas, con mocks). Detalle en la constitución, sección "Notas de enmienda".
+
+5. **Cierre de la spec.** Con la verificación de UI resuelta, los criterios de aceptación de esta spec se marcaron como cumplidos. La base es la suite completa en verde (242 pruebas) y las tareas T1 a T24 marcadas. `ACTIVE.md` pasa a "Completado".
+
+**Lo que NO cambió (intencionalmente):**
+- Nombres de columnas (`nombre`, `costo`, `stock_minimo`, etc.), campos JSON de las respuestas (`articulos`, `total_articulos`, etc.), nombres de métodos y funciones (`crear_articulo`, `listar_articulos`, etc.) y parámetros de ruta (`usuario_id`). Siguen en español.
+- Textos de la interfaz y mensajes de error.
+- Nombres de archivo de test (`test_fase*`).
+- Nombre de la migración `001_crear_articulos_y_movimientos`, porque se guarda como texto en la tabla `_migraciones`.
+
+**Verificación:**
+- `pytest -q`: 242 pruebas pasan (217 de backend y 25 de UI).
+- Migración sobre base legada con datos: los registros se conservan y no hay claves foráneas rotas.
+- Migración sobre base nueva seguida de `create_all`: no hay claves foráneas rotas.
+
+---
+
+### Versión 1.2 (2026-11-18) — Convención de nombres en inglés
+**Estado**: Completada
+**Responsable**: GeralexCas
+
+**Cambios:**
+- Columnas de `articles` e `inventory_movements` renombradas al inglés mediante la migración `004_rename_articles_columns_to_english`. SQLite actualiza automáticamente índices y claves foráneas. Probado sobre una base legada con datos.
+- Parámetros de consulta `page` y `per_page` (antes `pagina` y `por_pagina`), y campos JSON en inglés. El mapeo completo está en `spec002.md`, sección "Convención de nombres".
+- Nombres de clases, atributos y variables de la 002 en inglés.
+- Excepción: los encabezados CSV siguen en español (constitución, punto 3).
+- Los nombres de métodos y funciones de la 002 (`listar_articulos`, `crear_articulo`, etc.) siguen en español. Pendiente para una revisión posterior.
+- El módulo de usuarios (spec 001) no cambió: sus campos siguen en español (`correo`, `activo`, `rol`). Pendiente.
+
+**Verificación**: `pytest -q` pasa (242 pruebas).
 
 ---
 
@@ -157,10 +210,10 @@ Nuevo costo promedio = (Costo actual × Stock actual + Costo nuevo × Cantidad n
 
 | Ítem | Descripción | Prioridad | Estado |
 |------|-------------|-----------|--------|
-| - | Implementación de backend | Alta | Pendiente |
-| - | Implementación de frontend | Alta | Pendiente |
-| - | Tests unitarios | Media | Pendiente |
-| - | Tests de integración | Media | Pendiente |
+| - | Implementación de backend | Alta | Completada |
+| - | Implementación de frontend | Alta | Completada |
+| - | Tests unitarios | Media | Completada |
+| - | Tests de integración | Media | Completada |
 
 ---
 
@@ -218,7 +271,7 @@ def calcular_promedio_ponderado(
 
 ## Referencias
 
-- [Spec 001: Autenticación y Gestión de Usuarios](../001-autenticacion-usuarios/spec.md)
+- [Spec 001: Autenticación y Gestión de Usuarios](../001-autenticacion-usuarios/spec001.md)
 - [Constitución del Proyecto](../docs/constitution.md)
 - [AGENTS.md - Descripción General](../AGENTS.md)
 - [Algoritmo EAN-13](https://es.wikipedia.org/wiki/EAN-13)

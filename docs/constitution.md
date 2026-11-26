@@ -1,0 +1,34 @@
+# Constitución — VentasPOS Local
+
+1. **Stack fijo y mínimo**: Python, FastAPI (127.0.0.1), SQLite, Flet, Ollama local, Tesseract, bcrypt. Ninguna dependencia de negocio nueva sin enmendar primero esta constitución. Docker es solo entorno de desarrollo/tests, nunca parte del paquete instalado.
+2. **Local-first / offline**: la aplicación y el LLM funcionan sin internet. Ningún dato ni imagen sale del equipo.
+3. **Datos en SQLite**: persistencia en SQLite con migraciones versionadas (`backend/app/migrations`). El archivo de base de datos vive en `%APPDATA%\VentasPOS` en Windows y `~/.local/share/VentasPOS` en Linux; exportaciones CSV en español (UTF-8, separador `;`).
+4. **Spec antes que código**: ningún código se escribe sin una spec activa en `specs/`. Si código y spec divergen, primero se actualiza la spec y luego el código.
+5. **Lógica fuera de la interfaz**: toda regla de negocio (IVA, validaciones, valoración de inventario, secuencias) vive en `backend/app/services/` y se expone por endpoints. La UI Flet es una capa delgada de presentación.
+6. **Código en inglés**: carpetas, módulos, funciones, clases y variables en inglés (estándar del proyecto). No hay requisito de idioma para mensajes de usuario ni documentación.
+7. **Sin tests no hay cambio**: toda funcionalidad incluye tests en `backend/tests/` y pruebas de UI en `frontend/tests/`, ambos con pytest. Al cerrar una tarea `pytest -q` debe pasar. (Enmienda: la verificación de UI ya no usa `flet test`; ver nota al final.)
+8. **Montos exactos**: valores monetarios se calculan siempre con `Decimal`; nunca `float` para dinero. Totales, IVA y acciones de redondeo (a 2 decimales) se definen en backend.
+9. **Windows primero**: el objetivo del proyecto es un instalador `.exe` para Windows. Rutas y ubicación de datos se resuelven según el runtime (APPDATA, program dir). Desarrollar en Linux es aceptable, pero la compatibilidad Windows nunca se sacrifica.
+10. **Códigos de barras**: EAN-13 opcional en artículos; validación por dígito de verificación. No se aceptan otros formatos salvo enmienda.
+11. **IVA configurable**: los recibos no son documentos fiscales; el IVA es una tasa configurable por empresa y la valoración del inventario sale de su costo (promedio ponderado), no de precios seleccionados.
+12. **Seguridad de acceso**: login local con hash de clave; roles `admin` (todo) y `vendedor` (ventas, consulta de inventario, consulta y alta de clientes). Las sesiones usan token con expiración. Las contraseñas nunca se guardan en claro.
+---
+
+## Notas de enmienda
+
+### 2026-11-18 — Verificación de UI con pytest (punto 7)
+- **Motivo**: el comando `flet test --app frontend` no existe en `flet` 1.1.2. En esa versión `flet test` pide una plataforma (`linux`, `windows`, etc.) y ejecuta pruebas de integración de Flutter, que requieren el SDK de Flutter.
+- **Decisión**: la verificación de UI se hace con pytest sobre `frontend/tests/`, usando mocks de `ApiClient` y de la página Flet. Son las pruebas que realmente se ejecutan hoy (25 de 242).
+- **Impacto**: al cerrar una tarea se ejecuta `pytest -q`. No se requiere Flutter ni `flet test`.
+
+### 2026-11-18 — Código en inglés (punto 6) y renombrado de estructura
+- **Motivo**: estandarizar el código en inglés y evitar mezclar idiomas en identificadores.
+- **Alcance**: carpetas y módulos (`models/`, `schemas/`, `routes/`, `services/`, `migrations/`, `views/`), clases, rutas HTTP, nombres de tablas de negocio y de usuarios.
+- **Excepciones**: nombres de columnas, campos JSON, nombres de métodos y funciones y textos de la interfaz siguen en español.
+- **Detalle**: ver `specs/CHANGES-002.md`, versión 1.1.
+
+### 2026-11-18 — Vendedor puede crear clientes (punto 12)
+- **Motivo**: durante una venta el vendedor necesita registrar clientes nuevos sin esperar al admin.
+- **Cambio**: el rol `vendedor` puede consultar y crear clientes. No puede editarlos ni darlos de baja, ni gestionar proveedores.
+- **Referencia**: `specs/003-proveedores-clientes/spec003.md`, D-2 y permisos por rol.
+

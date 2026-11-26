@@ -1,283 +1,216 @@
-# Plan de Implementación - Spec 002: Gestión de Artículos e Inventario
+# Plan de Implementación — Spec 002: Gestión de Artículos e Inventario
 
-## Objetivo
-Implementar el sistema de gestión de artículos con inventario, valoración a promedio ponderado, alertas de stock mínimo y soporte para códigos de barras EAN-13.
-
----
-
-## Dependencias
-- **Spec 001: Autenticación y Gestión de Usuarios** (completada)
-  - Sistema de autenticación funcional
-  - Roles admin y vendedor implementados
-  - Middleware de autenticación
+**Spec**: `specs/002-gestion-articulos-inventario/spec002.md`  
+**Constitución**: `docs/constitution.md`  
+**Estado**: listo para implementar  
+**Depende de**: Spec 001 (Autenticación y Gestión de Usuarios, completada)
 
 ---
 
-## Fases de Implementación
+## 1. Visión general
 
-### Fase 1: Modelos de Base de Datos *(~2 horas)*
-**Objetivo**: Crear estructura de datos para artículos y movimientos de inventario
-
-1. **Modelo Articulo** (`backend/app/modelos/articulo.py`)
-   - Campos: id, codigo, codigo_barras, nombre, descripcion, costo, precio, stock, stock_minimo, unidad_medida, categoria, activo, fecha_creacion, fecha_actualiza
-   - Validaciones: nombre requerido, costo >= 0, precio >= 0, stock >= 0
-   - Índices: UNIQUE(codigo), UNIQUE(codigo_barras)
-
-2. **Modelo MovimientoInventario** (`backend/app/modelos/movimiento_inventario.py`)
-   - Campos: id, articulo_id, tipo, cantidad, costo_unitario, stock_anterior, stock_nuevo, usuario_id, fecha, referencia
-   - Relaciones: ForeignKey a Articulo y Usuario
-   - Índices: articulo_id, usuario_id, fecha, tipo
-
-3. **Migraciones**
-   - Crear migración para tabla `articulos`
-   - Crear migración para tabla `movimientos_inventario`
-   - Ejecutar migraciones
+Implementar el módulo de artículos e inventario como núcleo del negocio: CRUD de artículos, búsqueda y filtrado, valoración a promedio ponderado, alertas de stock mínimo, registro de movimientos, códigos de barras EAN-13, exportación/importación CSV y estadísticas. Toda la lógica de negocio reside en `backend/app/services/` (Constitución Punto 5) y se expone por endpoints FastAPI. La UI Flet es capa delgada de presentación.
 
 ---
 
-### Fase 2: Servicios Backend *(~3 horas)*
-**Objetivo**: Implementar lógica de negocio
+## 2. Módulos del backend
 
-1. **Servicio de Artículos** (`backend/app/servicios/articulos.py`)
-   - `listar_articulos(filtros, paginacion)` → List[Articulo]
-   - `obtener_articulo(id)` → Articulo | None
-   - `crear_articulo(datos)` → Articulo
-   - `actualizar_articulo(id, datos)` → Articulo
-   - `eliminar_articulo(id)` → bool
-   - `buscar_por_codigo_barras(codigo)` → Articulo | None
-   - `generar_codigo_articulo()` → str
-   - `validar_ean13(codigo)` → bool
-   - `generar_ean13(prefix)` → str
-   - `obtener_alertas_stock()` → List[Articulo]
-   - `obtener_estadisticas()` → dict
-   - `exportar_csv()` → str (contenido CSV)
-   - `importar_csv(archivo)` → dict (resumen)
+| Módulo | Ruta | Responsabilidad | RF cubiertos |
+|--------|------|-----------------|--------------|
+| Servicio de artículos | `backend/app/services/articles.py` | CRUD, validaciones, código autogenerado, campos inmutables, soft-delete vs hard-delete | RF-010 |
+| Servicio de inventario | `backend/app/services/inventory.py` | Ajuste de inventario, promedio ponderado con bloqueo transaccional, registro de movimientos | RF-012, RF-014 |
+| Servicio de alertas | `backend/app/services/alerts.py` | Consulta de artículos con `stock <= stock_minimo` y `activo = true` | RF-013 |
+| Servicio de códigos de barras | `backend/app/services/barcodes.py` | Validación EAN-13, generación de dígito verificador, generación aleatorio con reintento | RF-015 |
+| Servicio de CSV | `backend/app/services/csv_articles.py` | Exportación e importación CSV (separador `;`, UTF-8), resumen de errores por fila | RF-016 |
+| Servicio de estadísticas | `backend/app/services/statistics.py` | Cálculo de valor de inventario, agotados, bajo stock, categoría con más artículos | RF-017 |
+| Modelos SQLAlchemy | `backend/app/models/articles.py`, `inventory_movements.py` | Definición de tablas `articles` y `inventory_movements` | RF-010, RF-014 |
+| Esquemas Pydantic | `backend/app/schemas/articles.py`, `movements.py` | Validación de request/response, Decimal como string en JSON | RF-010, RF-012, RF-016 |
+| Rutas/endpoints | `backend/app/routes/articles.py` | Endpoints FastAPI con dependencias de auth y roles | RF-010 a RF-017 |
+| Migraciones | `backend/app/migrations/` | Migraciones versionadas para `articles` y `inventory_movements` | Constitución Punto 3 |
 
-2. **Servicio de Inventario** (`backend/app/servicios/inventario.py`)
-   - `ajustar_inventario(articulo_id, costo_compra, cantidad, usuario_id, referencia)` → MovimientoInventario
-     - Calcula costo promedio ponderado
-     - Actualiza stock del artículo
-     - Crea registro en movimientos_inventario
-   - `obtener_movimientos(articulo_id)` → List[MovimientoInventario]
-   - `listar_movimientos(filtros)` → List[MovimientoInventario]
+**Excluido del scope de esta spec**: endpoint de salida de stock por venta (pertenece a la spec de ventas). Aquí solo se registran movimientos tipo `salida`/`ajuste` cuando otros módulos los invoquen.
 
 ---
 
-### Fase 3: API Backend *(~2 horas)*
-**Objetivo**: Exponer funcionalidad mediante endpoints REST
+## 3. Modelo de datos
 
-1. **Router de Artículos** (`backend/app/rutas/articulos.py`)
-   - `GET /api/v1/articulos` - Listar (paginado, filtros)
-   - `GET /api/v1/articulos/{id}` - Obtener por ID
-   - `POST /api/v1/articulos` - Crear (solo admin)
-   - `PUT /api/v1/articulos/{id}` - Actualizar (solo admin)
-   - `DELETE /api/v1/articulos/{id}` - Eliminar (solo admin)
-   - `GET /api/v1/articulos/buscar-por-barras/{codigo_barras}` - Buscar por código de barras
-   - `GET /api/v1/articulos/alertas-stock` - Alertas de stock mínimo
-   - `GET /api/v1/articulos/estadisticas` - Estadísticas
-   - `POST /api/v1/articulos/{id}/ajustar-inventario` - Ajustar inventario (solo admin)
-   - `GET /api/v1/articulos/exportar-csv` - Exportar CSV (solo admin)
-   - `POST /api/v1/articulos/importar-csv` - Importar CSV (solo admin)
-   - `POST /api/v1/articulos/generar-codigo-barras` - Generar EAN-13 (solo admin)
+### Tabla `articles`
 
-2. **Router de Movimientos** (`backend/app/rutas/movimientos_inventario.py`)
-   - `GET /api/v1/articulos/{id}/movimientos` - Historial de un artículo
-   - `GET /api/v1/movimientos-inventario` - Lista todos los movimientos (solo admin)
+| Columna | Tipo | Nulo | Default | Descripción |
+|---------|------|------|---------|-------------|
+| `id` | INTEGER | NO | autoincremental | PK |
+| `codigo` | TEXT | NO | — | Código interno único, formato `ART-0001` |
+| `codigo_barras` | TEXT | SÍ | NULL | EAN-13 string (13 dígitos), único |
+| `nombre` | TEXT | NO | — | Máx 200 caracteres |
+| `descripcion` | TEXT | SÍ | NULL | Máx 500 caracteres |
+| `costo` | DECIMAL(15,2) | NO | — | Costo de compra, >= 0, 2 decimales |
+| `precio` | DECIMAL(15,2) | NO | — | Precio de venta, >= 0, 2 decimales |
+| `stock` | DECIMAL(15,3) | NO | 0.000 | Stock actual, >= 0, 3 decimales |
+| `stock_minimo` | DECIMAL(15,3) | NO | 0.000 | Umbral de alerta, >= 0, 3 decimales |
+| `unidad_medida` | TEXT | NO | — | Máx 20 caracteres |
+| `categoria` | TEXT | SÍ | NULL | Categoría del artículo |
+| `activo` | BOOLEAN | NO | true | Artículo visible/usable |
+| `fecha_creacion` | DATETIME | NO | CURRENT_TIMESTAMP | UTC |
+| `fecha_actualiza` | DATETIME | SÍ | NULL | UTC, se actualiza en PUT y ajuste |
 
-3. **Integración en main.py**
-   - Incluir nuevos routers
-   - Configurar rutas con prefix `/api/v1`
+**Índices**: `UNIQUE(codigo)`, `UNIQUE(codigo_barras)`, `INDEX(nombre)`, `INDEX(categoria)`, `INDEX(activo)`
 
----
+### Tabla `inventory_movements`
 
-### Fase 4: Frontend *(~3 horas)*
-**Objetivo**: Interfaz de usuario para gestión de artículos
+| Columna | Tipo | Nulo | Default | Descripción |
+|---------|------|------|---------|-------------|
+| `id` | INTEGER | NO | autoincremental | PK |
+| `articulo_id` | INTEGER | NO | — | FK → `articles.id` |
+| `tipo` | TEXT | NO | — | `entrada`, `salida`, `ajuste` |
+| `cantidad` | DECIMAL(15,3) | NO | — | Siempre positivo; dirección dada por `tipo` |
+| `costo_unitario` | DECIMAL(15,2) | NO | — | Costo por unidad en el momento |
+| `stock_anterior` | DECIMAL(15,3) | NO | — | Stock antes del movimiento |
+| `stock_nuevo` | DECIMAL(15,3) | NO | — | Stock después del movimiento |
+| `usuario_id` | INTEGER | NO | — | FK → `users.id` (Spec 001) |
+| `fecha` | DATETIME | NO | CURRENT_TIMESTAMP | UTC |
+| `referencia` | TEXT | SÍ | NULL | Ej: "Compra #001" |
 
-1. **Vistas**
-   - `frontend/vistas/articulos.py` - Vista principal de artículos
-     - Tabla con lista de artículos (paginada)
-     - Botón para crear nuevo artículo
-     - Botón para exportar CSV
-     - Botón para importar CSV
-     - Botón para ver alertas de stock
-   
-   - `frontend/vistas/articulo_formulario.py` - Formulario crear/editar artículo
-     - Campos: nombre, descripcion, costo, precio, stock, stock_minimo, unidad_medida, categoria, codigo_barras
-     - Validación de campos
-     - Botón para generar código de barras
-     - Botón para guardar
-     - Botón para cancelar
-   
-   - `frontend/vistas/articulo_detalle.py` - Detalle de artículo
-     - Datos del artículo
-     - Historial de movimientos de inventario
-     - Botón para ajustar inventario
-     - Botón para editar
-     - Botón para eliminar (solo si no tiene movimientos)
-   
-   - `frontend/vistas/movimientos_inventario.py` - Historial de movimientos
-     - Tabla con movimientos
-     - Filtros por tipo, artículo, fecha
-     - Botón para volver
+**Índices**: `INDEX(articulo_id)`, `INDEX(usuario_id)`, `INDEX(fecha)`, `INDEX(tipo)`
 
-2. **Servicios**
-   - `frontend/servicios/api_articulos.py` - Cliente API para artículos
-     - Métodos: listar, obtener, crear, actualizar, eliminar, buscar_por_barras, ajustar_inventario, alertas, estadisticas, exportar_csv, importar_csv, generar_codigo_barras
-   
-   - Actualizar `frontend/servicios/api_cliente.py` (opcional)
-     - Si se prefiere mantener todo en un solo archivo
-
-3. **Navegación**
-   - Añadir ruta `/articulos` en `frontend/main.py`
-   - Añadir botón "Artículos" en el menú (solo para admin y vendedor)
-   - Añadir ruta `/articulos/crear`
-   - Añadir ruta `/articulos/{id}`
-   - Añadir ruta `/articulos/{id}/movimientos`
-   - Añadir ruta `/movimientos-inventario` (solo admin)
-
-4. **Alertas de Stock**
-   - Mostrar indicador visual en el menú cuando hay artículos con stock bajo
-   - Color rojo para artículos agotados (stock = 0)
-   - Color amarillo para artículos por debajo del mínimo
+**Relación**: `articles` 1:N `inventory_movements`.
 
 ---
 
-### Fase 5: Tests *(~2 horas)*
-**Objetivo**: Garantizar calidad del código
+## 4. Decisiones de diseño (justificadas con alternativa descartada)
 
-1. **Tests Backend**
-   - Tests de modelos (validaciones, relaciones)
-   - Tests de servicios (cálculo de promedio ponderado, EAN-13)
-   - Tests de endpoints (todas las rutas, todos los códigos de respuesta)
-   - Tests de CSV (exportación, importación)
-   - Tests de movimientos de inventario
+### D-001: Lógica de negocio en `backend/app/services/`
+- **Decisión**: Toda regla (promedio ponderado, validaciones, secuencias, redondeos) vive en servicios; endpoints solo orquestan.
+- **Alternativa descartada**: Lógica dentro de los endpoints o en la UI Flet.
+- **Justificación**: Constitución Punto 5. La UI es capa delgada; los endpoints son finos adaptadores.
 
-2. **Tests Frontend**
-   - Tests de navegación entre vistas
-   - Tests de formulario (crear, editar, validaciones)
-   - Tests de alertas de stock
-   - Tests de importación/exportación CSV
+### D-002: `Decimal` para montos y stock; números como string en JSON
+- **Decisión**: `costo`, `precio`, `costo_unitario` como `Decimal` (2 decimales); `stock`, `stock_minimo`, `cantidad` como `Decimal` (3 decimales); en JSON se serializan como string para preservar precisión y ceros.
+- **Alternativa descartada**: `float` en Python y número JSON nativo.
+- **Justificación**: Constitución Punto 8 (montos exactos, nunca `float`). NF-002 (precisión 2/3 decimales).
 
----
+### D-003: `cantidad` siempre positivo, dirección dada por `tipo`
+- **Decisión**: `cantidad` es siempre >= 0; `tipo` (`entrada`/`salida`/`ajuste`) define si se suma o resta.
+- **Alternativa descartada**: `cantidad` con signo (positivo entrada, negativo salida).
+- **Justificación**: Evita doble negación y ambigüedad en el signo cuando `tipo = ajuste`. Más claro para auditoría.
 
-## Cronograma Estimado
+### D-004: Soft-delete por defecto si hay movimientos; hard-delete solo si no hay movimientos
+- **Decisión**: Artículo con movimientos → `activo = false` (no borrado físico). Artículo sin movimientos → borrado físico permitido.
+- **Alternativa descartada**: Soft-delete siempre (nunca borrar físicamente).
+- **Justificación**: RF-010 / regla de negocio 7. Permite limpieza de artículos nunca usados sin perder historial de los usados.
 
-| Fase | Tareas | Tiempo | Dependencias |
-|------|--------|--------|--------------|
-| Fase 1: Modelos BD | 3 | ~2 horas | Spec 001 completada |
-| Fase 2: Servicios | 12 | ~3 horas | Fase 1 |
-| Fase 3: API Backend | 15 | ~2 horas | Fase 2 |
-| Fase 4: Frontend | 18 | ~3 horas | Fase 3 |
-| Fase 5: Tests | 20 | ~2 horas | Fase 4 |
-| **Total** | **68 tareas** | **~12 horas** | - |
+### D-005: `codigo` y `codigo_barras` inmutables tras la creación
+- **Decisión**: PUT no permite modificar `codigo` ni `codigo_barras` (error 409).
+- **Alternativa descartada**: Permitir cambio con cascada de referencias.
+- **Justificación**: Regla de negocio 8. Estos campos se referencian en documentos externos (facturas, recibos); cambiarlos rompe integridad histórica.
 
----
+### D-006: EAN-13 como string, no número
+- **Decisión**: `codigo_barras` validado y almacenado como string de 13 dígitos.
+- **Alternativa descartada`: Número entero.
+- **Justificación**: Preserva ceros a la izquierda; EAN-13 es un identificador, no una cantidad matemática. Constitución Punto 10.
 
-## Arquitectura
+### D-007: Bloqueo transaccional en ajuste de inventario
+- **Decisión**: `SELECT FOR UPDATE` sobre el artículo dentro de transacción al calcular promedio ponderado.
+- **Alternativa descartada**: Cálculo sin bloqueo (último escribe gana).
+- **Justificación**: Evita condición de carrera en ajustes concurrentes sobre el mismo artículo.
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                        FRONTEND (Flet)                          │
-├─────────────────────────────────────────────────────────────────┤
-│  ┌──────────────┐  ┌──────────────┐  ┌────────────────────────┐ │
-│  │  vistas/     │  │  servicios/   │  │  main.py               │ │
-│  │  • articulos │  │  • api_artic.│  │  • Navegación          │ │
-│  │  • formulario│  │    los.py    │  │  • Ruta /articulos     │ │
-│  │  • detalle   │  │  • api_cliente│  │  • Autenticación       │ │
-│  │  • movimientos│  │    .py       │  │                         │ │
-│  └──────────────┘  └──────────────┘  └────────────────────────┘ │
-└─────────────────────────────────────────────────────────────────┘
-                              │
-                              ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                      BACKEND (FastAPI)                          │
-├─────────────────────────────────────────────────────────────────┤
-│  ┌──────────────┐  ┌──────────────┐  ┌────────────────────────┐ │
-│  │  modelos/    │  │  servicios/   │  │  rutas/                │ │
-│  │  • articulo  │  │  • articulos  │  │  • articulos.py        │ │
-│  │  • movimiento│  │  • inventario │  │  • movimientos_inv.py │ │
-│  │  • usuario   │  │  • auth       │  │  • autenticacion.py    │ │
-│  │  • rol       │  │                │  │  • usuarios.py         │ │
-│  │  • token     │  │                │  │                         │ │
-│  └──────────────┘  └──────────────┘  └────────────────────────┘ │
-├─────────────────────────────────────────────────────────────────┤
-│  ┌────────────────────────────────────────────────────────────┐ │
-│  │  db.py (SQLite + SQLAlchemy)                             │ │
-│  │  • Conexión a SQLite                                      │ │
-│  │  • Migraciones                                            │ │
-│  │  • Siembra inicial (ya implementado en Spec 001)         │ │
-│  └────────────────────────────────────────────────────────────┘ │
-└─────────────────────────────────────────────────────────────────┘
-                              │
-                              ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                    BASE DE DATOS (SQLite)                      │
-├─────────────────────────────────────────────────────────────────┤
-│  ┌──────────────┐      ┌──────────────────────────┐              │
-│  │  usuarios    │      │      articulos            │              │
-│  └──────────────┘      └──────────────────────────┘              │
-│         │                     │                         │
-│         │ has many            │ has many                │
-│         ▼ *                    ▼ *                       │
-│  ┌──────────────┐      ┌──────────────────────────┐              │
-│  │  tokens_sesion│      │   movimientos_inventario │              │
-│  └──────────────┘      └──────────────────────────┘              │
-└─────────────────────────────────────────────────────────────────┘
-```
+### D-008: Redondeo del promedio ponderado a 2 decimales solo al final
+- **Decisión**: Redondear `nuevo_costo_promedio` a 2 decimales tras la división final; no redondear intermedios.
+- **Alternativa descartada`: Redondear cada parcial (`total_anterior`, `total_nuevo`).
+- **Justificación**: NF-002 y Constitución Punto 8. Redondear intermedios introduce error acumulativo.
+
+### D-009: Pydantic provisto por FastAPI (no dependencia nueva)
+- **Decisión**: Usar Pydantic ya incluido en FastAPI para validación de esquemas.
+- **Alternativa descartada`: Añadir `pydantic` como dependencia explícita en requirements.
+- **Justificación**: Constitución Punto 1 (ninguna dependencia de negocio nueva sin enmienda). Pydantic es transitorio de FastAPI.
+
+### D-010: SQLite en `%APPDATA%\VentasPOS` / `~/.local/share/VentasPOS`
+- **Decisión**: Ruta del archivo BD según SO; configurable por `VENTASPOS_DB_PATH`.
+- **Alternativa descartada`: Ruta relativa al proyecto o directorio de instalación.
+- **Justificación**: Constitución Punto 3 y Punto 9 (Windows primero, rutas según runtime).
+
+### D-011: Migraciones versionadas en `backend/app/migrations/`
+- **Decisión**: Carpeta de migraciones versiónadas para esquema de BD.
+- **Alternativa descartada`: `create_all()` de SQLAlchemy sin migraciones.
+- **Justificación**: Constitución Punto 3 (migraciones versionadas).
+
+### D-012: CSV con separador `;`, UTF-8, header
+- **Decisión**: Exportación/importación CSV en español, separador `;`, encoding UTF-8.
+- **Alternativa descartada`: Separador `,` (estándar RFC 4180) o sin header.
+- **Justificación**: Constitución Punto 3 (CSV en español, separador `;`). Compatible con Excel en locale español.
+
+### D-013: Roles y autorización por endpoint
+- **Decisión**: CRUD y ajustes solo `admin`; lectura y alertas `admin` y `vendedor`; movimientos listado solo `admin`.
+- **Alternativa descartada`: Todos los endpoints para ambos roles.
+- **Justificación**: Constitución Punto 12 (roles `admin` todo, `vendedor` ventas e inventario de lectura).
+
+### D-014: Fechas UTC ISO 8601 con sufijo `Z`
+- **Decisión**: Todas las fechas en UTC, serializadas con `Z`.
+- **Alternativa descartada`: Hora local del servidor o sin zona horaria.
+- **Justificación**: Evita ambigüedad horaria; consistente con Spec 001 (cambio 16 de CHANGES-001).
 
 ---
 
-## Recomendaciones
+## 5. Estrategia de tests
 
-1. **Priorizar el backend primero**: Sin la API, el frontend no puede funcionar
-2. **Implementar el cálculo de promedio ponderado correctamente**: Es el corazón del sistema de inventario
-3. **Probar la validación EAN-13**: Asegurarse de que solo se aceptan códigos válidos
-4. **Manejar errores en importación CSV**: Mostrar mensajes claros al usuario
-5. **Optimizar consultas**: Usar índices adecuados para búsquedas rápidas
-6. **Documentar el formato CSV**: Para que los usuarios sepan cómo importar/exportar
+Constitución Punto 7: sin tests no hay cambio. `pytest -q` y `pytest -q frontend/tests` deben pasar al cerrar.
 
----
+### 5.1 Tests unitarios (`backend/tests/unit/`)
+| Módulo probado | Qué se valida | RF |
+|----------------|---------------|-----|
+| `servicios/articulos.py` | CRUD, código autogenerado, campos inmutables, validaciones (nombre, costo, precio, stock, stock_minimo, unidad_medida, EAN-13), soft/hard delete | RF-010 |
+| `servicios/inventario.py` | Promedio ponderado (ejemplo 12.64), redondeo a 2 decimales, `stock_actual=0`, bloqueo transaccional simulado, artículo inactivo rechaza ajuste | RF-012 |
+| `servicios/alertas.py` | `stock <= stock_minimo` y `activo=true`, caso `stock=0` y `stock_minimo=0`, filtro por categoría, paginación | RF-013 |
+| `servicios/codigos_barras.py` | `validar_ean13` (válido, inválido, longitud errónea, no dígitos), `generar_verificador_ean13`, generación aleatorio con colisión y reintento | RF-015 |
+| `servicios/csv_articulos.py` | Exportación (separador `;`, UTF-8, header), importación (crear, actualizar, saltar duplicado, error de fila, `id` inexistente → crear) | RF-016 |
+| `servicios/statistics.py` | `valor_inventario`, agotados, bajo stock, categoría con más, empate alfabético, catálogo vacío | RF-017 |
 
-## Riesgos y Mitigaciones
+### 5.2 Tests de integración (`backend/tests/integration/`)
+| Flujo | Endpoints involucrados | RF |
+|-------|------------------------|-----|
+| Crear → listar paginado → obtener por ID → actualizar → eliminar (sin movimientos) | POST/GET/PUT/DELETE `/api/v1/articles` | RF-010 |
+| Crear con `codigo_barras` duplicado → error 409 | POST `/api/v1/articles` | RF-010, RF-015 |
+| Ajuste de inventario → verificar costo y stock actualizados + movimiento registrado | POST `/adjust-inventory`, GET `/movimientos` | RF-012, RF-014 |
+| Búsqueda por nombre/código/código de barras/filtros | GET `/api/v1/articles` con query params | RF-011 |
+| Alertas de stock mínimo | GET `/stock-alerts` | RF-013 |
+| Generar EAN-13 y buscar por barras | POST `/generate-barcode`, GET `/search-by-barcode/{codigo}` | RF-015 |
+| Exportar e importar CSV (ida y vuelta) | GET `/export-csv`, POST `/import-csv` | RF-016 |
+| Estadísticas en catálogo con y sin artículos | GET `/statistics` | RF-017 |
+| Autorización: vendedor no puede crear/ajustar/eliminar | POST/PUT/DELETE con token vendedor → 403 | Constitución Punto 12 |
 
-| Riesgo | Impacto | Probabilidad | Mitigación |
-|--------|---------|--------------|------------|
-| Error en cálculo de promedio ponderado | Alto | Media | Hacer tests unitarios exhaustivos |
-| Problemas con Decimal | Alto | Baja | Usar siempre Decimal, nunca float |
-| Importación CSV lenta | Medio | Media | Procesar en chunks, mostrar progreso |
-| Validación EAN-13 incorrecta | Medio | Baja | Implementar algoritmo estándar |
-| Duplicación de códigos | Alto | Media | Validar UNIQUE en BD y aplicación |
+### 5.3 Pruebas de integración de UI (`frontend/tests/`)
+- Pantalla de listado de artículos con paginación y filtros.
+- Pantalla de creación/edición de artículo con validaciones.
+- Pantalla de ajuste de inventario.
+- Panel de alertas de stock mínimo.
+- Ejecutar con `pytest -q frontend/tests`.
 
----
-
-## Entregables
-
-1. **Backend**
-   - Modelos: Articulo, MovimientoInventario
-   - Servicios: articulos.py, inventario.py
-   - Rutas: articulos.py, movimientos_inventario.py
-   - Migraciones: tablas articulos y movimientos_inventario
-   - Tests: Cobertura completa de funcionalidad
-
-2. **Frontend**
-   - Vistas: articulos.py, articulo_formulario.py, articulo_detalle.py, movimientos_inventario.py
-   - Servicios: api_articulos.py
-   - Navegación: Rutas y menú actualizados
-
-3. **Documentación**
-   - Spec completa (spec.md, plan.md, tasks.md)
-   - Guía de usuario para importación/exportación CSV
-   - Documentación de API (ya proporcionada por FastAPI docs)
+### 5.4 Criterio de finalización
+- `pytest -q` pasa sin errores.
+- `pytest -q frontend/tests` pasa sin errores.
+- Cobertura: todos los RF tienen al menos un test de integración y los servicios críticos (inventario, CSV, EAN-13) tests unitarios.
 
 ---
 
-## Validación Final
+## 6. Orden de implementación sugerido
 
-- [ ] Todos los endpoints funcionan según especificación
-- [ ] Cálculo de promedio ponderado es correcto
-- [ ] Validación EAN-13 funciona
-- [ ] Importación/exportación CSV funciona
-- [ ] Alertas de stock mínimo funcionan
-- [ ] Tests pasan (`pytest -q`)
-- [ ] Tests de frontend pasan (`flet test --app frontend`)
-- [ ] Integración backend-frontend funciona
+1. Modelos SQLAlchemy (`articles`, `inventory_movements`) + migraciones.
+2. Esquemas Pydantic (request/response con Decimal como string).
+3. Servicio de artículos (CRUD, código autogenerado, inmutables, delete).
+4. Endpoints CRUD de artículos.
+5. Servicio de inventario (ajuste, promedio ponderado, bloqueo) + endpoint.
+6. Servicio de movimientos + endpoints de historial.
+7. Servicio de alertas + endpoint.
+8. Servicio de códigos de barras + endpoints validación/generación/búsqueda.
+9. Servicio de CSV + endpoints exportar/importar.
+10. Servicio de estadísticas + endpoint.
+11. Tests unitarios e integración backend.
+12. Pantallas Flet + tests de UI.
+13. `pytest -q` y `pytest -q frontend/tests`.
+
+---
+
+## 7. Riesgos abiertos (sin resolver en esta spec)
+
+- No hay endpoint de salida de stock por venta; pertenece a la spec de ventas. Cuando se implemente, deberá registrar movimiento tipo `salida` y validar stock >= 0 (regla 10).
+- La generación automática de `codigo` (`ART-0001` secuencial) depende de definir el mecanismo de secuencia (contador en tabla, MAX+1, etc.) a detalle en implementación.
+- El `costo_total` en respuesta de ajuste se calcula como `stock_nuevo * costo_nuevo` tras redondeo; puede diferir centavos de `total_final` sin redondear (884.80 vs 885.00 en el ejemplo). Esto es aceptado por redondeo a 2 decimales.
