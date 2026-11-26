@@ -13,8 +13,10 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func
 from fastapi import HTTPException, status
 
-from backend.app.models import Article, InventoryMovement
+from backend.app.models import Article, InventoryMovement, Proveedor
 from backend.app.schemas.articles import ArticleCreate, ArticleUpdate
+from backend.app.services.inventory import calcular_costo_promedio
+from backend.app.services.serial_numbers import dar_de_alta_seriales
 
 
 class ArticleService:
@@ -44,6 +46,17 @@ class ArticleService:
         """
         Crea un nuevo artículo validando código interno y código de barras únicos.
         RF-010: POST /api/v1/articles.
+        """
+        articulo = cls._agregar_articulo(db, articulo_in)
+        db.commit()
+        db.refresh(articulo)
+        return articulo
+
+    @classmethod
+    def _agregar_articulo(cls, db: Session, articulo_in: Union[ArticleCreate, Dict[str, Any]]) -> Article:
+        """
+        Valida y agrega un artículo a la sesión SIN confirmar.
+        Lo usa crear_articulo y el alta con compra para compartir una sola transacción.
         """
         if isinstance(articulo_in, dict):
             articulo_in = ArticleCreate(**articulo_in)
@@ -87,9 +100,89 @@ class ArticleService:
         )
 
         db.add(nuevo_articulo)
-        db.commit()
-        db.refresh(nuevo_articulo)
+        db.flush()
         return nuevo_articulo
+
+    @classmethod
+    def crear_articulo_con_compra(cls, db: Session, datos: Dict[str, Any], usuario_id: int) -> Article:
+        """
+        Alta de artículo con compra opcional y seriales, en una sola transacción (Spec 005).
+        RF-020: si purchase_quantity > 0 genera movimiento entrada con costo promedio (RF-022);
+        si serial_tracked, registra un serial por unidad (RF-021).
+        Si falla cualquier paso, no queda nada a medias (rollback).
+        """
+        datos = dict(datos)
+        supplier_id = datos.get("supplier_id")
+        if supplier_id is not None:
+            if db.query(Proveedor).filter(Proveedor.id == supplier_id).first() is None:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=f"El proveedor con ID {supplier_id} no existe",
+                )
+
+        compra_qty = Decimal(str(datos.pop("purchase_quantity", None) or "0"))
+        compra_costo = datos.pop("purchase_cost", None)
+        seriales_in = datos.pop("serial_numbers", None) or []
+        rastreado = bool(datos.get("serial_tracked", False))
+
+        if rastreado and compra_qty > 0 and compra_qty != compra_qty.to_integral_value():
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="La cantidad comprada de artículos con número de serie debe ser entera",
+            )
+
+        if compra_qty > 0 and compra_costo is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="purchase_cost es obligatorio cuando hay compra",
+            )
+
+        if compra_qty > 0:
+            datos["stock"] = Decimal("0")
+
+        try:
+            articulo_in = ArticleCreate(**{k: v for k, v in datos.items() if k in ArticleCreate.model_fields})
+            articulo = cls._agregar_articulo(db, articulo_in)
+            articulo.supplier_id = supplier_id
+            articulo.serial_tracked = rastreado
+
+            if compra_qty > 0:
+                costo_compra = Decimal(str(compra_costo))
+                articulo.cost = calcular_costo_promedio(
+                    Decimal("0"), Decimal("0"), compra_qty, costo_compra
+                )
+                articulo.stock = compra_qty.quantize(Decimal("0.001"))
+                db.add(InventoryMovement(
+                    article_id=articulo.id,
+                    type="entrada",
+                    quantity=compra_qty,
+                    unit_cost=costo_compra,
+                    previous_stock=Decimal("0"),
+                    new_stock=articulo.stock,
+                    user_id=usuario_id,
+                    date=datetime.now(timezone.utc),
+                    reference="Alta de artículo",
+                ))
+
+            if rastreado and compra_qty > 0:
+                if not seriales_in:
+                    raise HTTPException(
+                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                        detail="Los artículos con número de serie requieren un serial por unidad comprada",
+                    )
+                if len(seriales_in) != int(compra_qty):
+                    raise HTTPException(
+                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                        detail="La cantidad de números de serie debe coincidir con la cantidad comprada",
+                    )
+                dar_de_alta_seriales(db, articulo.id, seriales_in)
+
+            db.commit()
+            db.refresh(articulo)
+            return articulo
+        except Exception:
+            db.rollback()
+            raise
 
     @staticmethod
     def listar_articulos(

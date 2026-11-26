@@ -53,8 +53,13 @@ def crear_articulo(
     """
     Crea un nuevo artículo (sólo administradores).
     RF-010: POST /api/v1/articles.
+    Spec 005, RF-020: admite compra inicial, proveedor y seriales en una sola transacción.
     """
-    article = ArticleService.crear_articulo(db, articulo_in)
+    article = ArticleService.crear_articulo_con_compra(
+        db,
+        datos=articulo_in.model_dump(),
+        usuario_id=admin.id,
+    )
     return article
 
 

@@ -17,6 +17,20 @@ from backend.app.models import Article, InventoryMovement
 from backend.app.schemas.movements import InventoryAdjustmentRequest
 
 
+def calcular_costo_promedio(
+    stock_previo: Decimal, costo_previo: Decimal, cantidad: Decimal, costo_compra: Decimal
+) -> Decimal:
+    """
+    Costo promedio ponderado tras una entrada (RF-012). Único lugar con la fórmula.
+    Si no hay stock previo, el nuevo costo es el costo de compra.
+    """
+    if stock_previo <= Decimal("0"):
+        return costo_compra.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    total_final = stock_previo * costo_previo + cantidad * costo_compra
+    stock_final = stock_previo + cantidad
+    return (total_final / stock_final).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
 class InventoryService:
     """Lógica de negocio para ajuste de inventario, cálculo de promedio ponderado y movimientos."""
 
@@ -81,18 +95,8 @@ class InventoryService:
         previous_stock = Decimal(str(article.stock))
         previous_cost = Decimal(str(article.cost))
 
-        # 2. Fórmula de promedio ponderado:
-        # Nuevo costo promedio = (Costo actual * Stock actual + Costo nuevo * Cantidad nueva) / (Stock actual + Cantidad nueva)
-        # Si stock_actual = 0, el nuevo costo es costo_compra
-        if previous_stock <= Decimal("0"):
-            nuevo_costo = purchase_cost.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-        else:
-            total_anterior = previous_stock * previous_cost
-            total_nuevo = quantity * purchase_cost
-            total_final = total_anterior + total_nuevo
-            stock_final = previous_stock + quantity
-            costo_promedio_crudo = total_final / stock_final
-            nuevo_costo = costo_promedio_crudo.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        # 2. Costo promedio ponderado (RF-012), fórmula compartida con el alta con compra
+        nuevo_costo = calcular_costo_promedio(previous_stock, previous_cost, quantity, purchase_cost)
 
         new_stock = (previous_stock + quantity).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
         total_cost = (new_stock * nuevo_costo).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)

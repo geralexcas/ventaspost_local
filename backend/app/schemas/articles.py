@@ -62,6 +62,7 @@ class ArticleCreate(ArticleBase):
     """
     Esquema para crear un artículo nuevo.
     RF-010: POST /api/v1/articles
+    Spec 005, RF-020 y RF-021: compra opcional, proveedor opcional y seriales.
     """
     code: Optional[str] = Field(None, max_length=50, description="Código interno único (autogenerado si es None)")
     barcode: Optional[str] = Field(None, description="Código de barras EAN-13 (13 dígitos string)")
@@ -69,6 +70,23 @@ class ArticleCreate(ArticleBase):
     price: Decimal = Field(..., description="Precio de venta (máx 2 decimales, >= 0)")
     stock: Decimal = Field(Decimal("0.000"), description="Stock actual (máx 3 decimales, >= 0)")
     minimum_stock: Decimal = Field(Decimal("0.000"), description="Stock mínimo para alertas (máx 3 decimales, >= 0)")
+    purchase_quantity: Optional[Decimal] = Field(None, description="Cantidad comprada (>= 0). Si > 0 genera entrada")
+    purchase_cost: Optional[Decimal] = Field(None, description="Costo unitario de la compra (requerido si hay compra)")
+    supplier_id: Optional[int] = Field(None, description="Proveedor (suppliers.id), opcional")
+    serial_tracked: bool = Field(False, description="Rastreo por número de serie")
+    serial_numbers: Optional[List[str]] = Field(None, description="Seriales de las unidades compradas")
+
+    @field_validator("purchase_quantity")
+    def validar_cantidad_compra(cls, v: Optional[Decimal]) -> Optional[Decimal]:
+        if v is None:
+            return None
+        return validar_decimal_limite(v, 3, "purchase_quantity")
+
+    @field_validator("purchase_cost")
+    def validar_costo_compra(cls, v: Optional[Decimal]) -> Optional[Decimal]:
+        if v is None:
+            return None
+        return validar_decimal_limite(v, 2, "purchase_cost")
 
     @field_validator("cost")
     def validar_costo(cls, v: Decimal) -> Decimal:

@@ -188,7 +188,8 @@ class ApiClient:
 
     # ----- Métodos de Proveedores (Spec 003, Fase 5) -----
 
-    def listar_proveedores(self, token: str, activo: bool = None, nombre: str = None) -> Dict[str, Any]:
+    def listar_proveedores(self, token: str, activo: bool = None, nombre: str = None,
+                           nit: str = None) -> Dict[str, Any]:
         """
         Lista proveedores.
         RF-010: GET /api/v1/proveedores (admin).
@@ -197,6 +198,7 @@ class ApiClient:
             token: Token de sesión (admin).
             activo: Filtrar por estado activo.
             nombre: Filtrar por nombre (búsqueda parcial).
+            nit: Filtrar por NIT (exacto, sobre la forma normalizada).
             
         Returns:
             Lista de proveedores.
@@ -206,6 +208,8 @@ class ApiClient:
             params["activo"] = activo
         if nombre:
             params["nombre"] = nombre
+        if nit:
+            params["nit"] = nit
         response = self.client.get(
             "/api/v1/proveedores",
             params=params,
@@ -216,7 +220,8 @@ class ApiClient:
 
     def crear_proveedor(self, token: str, nombre: str, contacto: str = None,
                         telefono: str = None, email: str = None,
-                        direccion: str = None, condiciones_pago: str = None) -> Dict[str, Any]:
+                        direccion: str = None, condiciones_pago: str = None,
+                        nit: str = None, cuenta_bancaria: str = None) -> Dict[str, Any]:
         """
         Crea un nuevo proveedor (solo admin).
         RF-010: POST /api/v1/proveedores.
@@ -229,6 +234,8 @@ class ApiClient:
             email: Correo electrónico (opcional).
             direccion: Dirección (opcional).
             condiciones_pago: Condiciones de pago (opcional).
+            nit: NIT del proveedor (opcional, RF-061).
+            cuenta_bancaria: Cuenta bancaria o IBAN (opcional, RF-061).
             
         Returns:
             Datos del proveedor creado.
@@ -244,6 +251,10 @@ class ApiClient:
             datos["direccion"] = direccion
         if condiciones_pago is not None:
             datos["condiciones_pago"] = condiciones_pago
+        if nit is not None:
+            datos["nit"] = nit
+        if cuenta_bancaria is not None:
+            datos["cuenta_bancaria"] = cuenta_bancaria
         response = self.client.post(
             "/api/v1/proveedores",
             json=datos,
@@ -267,7 +278,8 @@ class ApiClient:
     def actualizar_proveedor(self, token: str, proveedor_id: int, nombre: str = None,
                              contacto: str = None, telefono: str = None,
                              email: str = None, direccion: str = None,
-                             condiciones_pago: str = None, activo: bool = None) -> Dict[str, Any]:
+                             condiciones_pago: str = None, activo: bool = None,
+                             nit: str = None, cuenta_bancaria: str = None) -> Dict[str, Any]:
         """
         Actualiza un proveedor (solo admin).
         RF-010: PUT /api/v1/proveedores/{id}.
@@ -282,6 +294,8 @@ class ApiClient:
             direccion: Nueva dirección (opcional).
             condiciones_pago: nuevas condiciones de pago (opcional).
             activo: Nuevo estado activo/inactivo (opcional).
+            nit: Nuevo NIT (opcional). Cadena vacía lo borra (RF-062).
+            cuenta_bancaria: Nueva cuenta bancaria (opcional). Cadena vacía la borra (RF-062).
             
         Returns:
             Datos del proveedor actualizado.
@@ -299,6 +313,10 @@ class ApiClient:
             datos["direccion"] = direccion
         if condiciones_pago is not None:
             datos["condiciones_pago"] = condiciones_pago
+        if nit is not None:
+            datos["nit"] = nit
+        if cuenta_bancaria is not None:
+            datos["cuenta_bancaria"] = cuenta_bancaria
         if activo is not None:
             datos["activo"] = activo
         response = self.client.put(
@@ -492,6 +510,49 @@ class ApiClient:
         response = self.client.post(
             "/api/v1/articles",
             json=datos,
+            headers={"Authorization": f"Bearer {token}"}
+        )
+        self._handle_error(response)
+        return response.json()
+
+    def listar_seriales(self, token: str, article_id: int,
+                        status: Optional[str] = None) -> Dict[str, Any]:
+        """
+        Lista los números de serie de un artículo (admin y vendedor).
+        RF-021: GET /api/v1/articles/{id}/serials.
+        """
+        params: Dict[str, Any] = {}
+        if status:
+            params["status"] = status
+        response = self.client.get(
+            f"/api/v1/articles/{article_id}/serials",
+            params=params,
+            headers={"Authorization": f"Bearer {token}"}
+        )
+        self._handle_error(response)
+        return response.json()
+
+    def agregar_seriales(self, token: str, article_id: int,
+                         seriales: List[str]) -> Dict[str, Any]:
+        """
+        Agrega seriales a un artículo rastreable (solo admin).
+        RF-021: POST /api/v1/articles/{id}/serials.
+        """
+        response = self.client.post(
+            f"/api/v1/articles/{article_id}/serials",
+            json={"serial_numbers": seriales},
+            headers={"Authorization": f"Bearer {token}"}
+        )
+        self._handle_error(response)
+        return response.json()
+
+    def retirar_serial(self, token: str, serial_id: int) -> Dict[str, Any]:
+        """
+        Retira un serial en estado in_stock (solo admin).
+        RF-021: DELETE /api/v1/serials/{serial_id}.
+        """
+        response = self.client.delete(
+            f"/api/v1/serials/{serial_id}",
             headers={"Authorization": f"Bearer {token}"}
         )
         self._handle_error(response)

@@ -16,6 +16,7 @@ MIGRACIONES_REGISTRADAS = [
     "005_create_proveedores",
     "006_create_clientes",
     "007_rename_proveedores_to_suppliers",
+    "008_article_purchase_and_serials",
 ]
 
 
@@ -99,6 +100,12 @@ def aplicar_migraciones_con_respaldo(ruta: str) -> list[str]:
     """
     Copia la base a `.bak-<fecha>` si hay migraciones pendientes y luego las aplica.
     Spec 006, RF-060: si la copia falla, la excepción se propaga y no se migra.
+
+    Args:
+        ruta: Ruta del archivo SQLite.
+
+    Returns:
+        Lista de nombres de migraciones aplicadas.
     """
     from backend.app.migrations.backup import crear_respaldo
 

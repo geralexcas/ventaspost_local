@@ -4,7 +4,7 @@ RF-010: CRUD de Artículos
 """
 
 from decimal import Decimal
-from sqlalchemy import Column, Integer, String, Text, Numeric, Boolean, DateTime, Index
+from sqlalchemy import Column, Integer, String, Text, Numeric, Boolean, DateTime, Index, ForeignKey
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from backend.app.db import Base
@@ -44,6 +44,8 @@ class Article(Base):
     unit_of_measure = Column(String(20), nullable=False)
     category = Column(String(100), nullable=True, index=True)
     active = Column(Boolean, nullable=False, default=True, server_default="1", index=True)
+    supplier_id = Column(Integer, ForeignKey("suppliers.id"), nullable=True)
+    serial_tracked = Column(Boolean, nullable=False, default=False, server_default="0")
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at = Column(DateTime(timezone=True), nullable=True, onupdate=func.now())
 
@@ -51,6 +53,17 @@ class Article(Base):
     movements = relationship(
         "InventoryMovement",
         back_populates="article",
+        cascade="all, delete-orphan",
+        lazy="select"
+    )
+
+    # Proveedor opcional (Spec 005, RF-020)
+    proveedor = relationship("Proveedor", lazy="select")
+
+    # Números de serie por unidad (Spec 005, RF-021)
+    serials = relationship(
+        "SerialNumber",
+        back_populates="articulo",
         cascade="all, delete-orphan",
         lazy="select"
     )

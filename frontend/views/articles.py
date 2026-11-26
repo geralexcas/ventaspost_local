@@ -4,9 +4,23 @@ RF-010 (CRUD), RF-011 (listado/búsqueda), RF-012 (acceso a ajuste).
 Spec 002 - Fase 9 / T22.
 """
 
+import re
+
 import flet as ft
 from frontend.services.api_client import ApiClient
 from frontend.services.session import obtener_sesion, guardar_en_sesion
+
+
+def parsear_seriales(texto):
+    """
+    Convierte el texto del campo de seriales en una lista.
+    RF-021: un serial por línea o separado por comas; se recortan espacios
+    y se descartan líneas vacías. Compatible con lectores de código (teclado).
+    """
+    if not texto:
+        return []
+    partes = re.split(r"[\n,]", texto)
+    return [p.strip() for p in partes if p.strip()]
 
 
 class ArticlesView:
@@ -40,6 +54,21 @@ class ArticlesView:
         self.txt_precio = ft.TextField(label="Precio", width=120)
         self.txt_stock_minimo = ft.TextField(label="Stock mínimo", width=120)
         self.txt_categoria = ft.TextField(label="Categoría", width=160)
+        self.txt_compra_cantidad = ft.TextField(label="Cantidad comprada", width=160)
+        self.txt_compra_costo = ft.TextField(label="Costo de compra", width=160)
+        self.dd_proveedor = ft.Dropdown(
+            label="Proveedor",
+            width=260,
+            options=[ft.dropdown.Option(key="", text="(Sin proveedor)")],
+            value="",
+        )
+        self.chk_serie = ft.Checkbox(label="Rastrear por número de serie",
+                                     value=False, on_change=self.on_serie_change)
+        self.txt_seriales = ft.TextField(
+            label="Números de serie (uno por línea o separados por comas)",
+            multiline=True, min_lines=3, max_lines=8, width=520,
+            visible=False,
+        )
         self.btn_crear = ft.FilledButton("Crear Artículo", on_click=self.on_crear_click)
 
         self.txt_error = ft.Text("", color=ft.Colors.RED, size=14)
@@ -61,14 +90,21 @@ class ArticlesView:
         )
 
         self.cargar_articulos()
+        self.cargar_proveedores()
 
         es_admin = self.usuario.get("rol") == "admin"
+        self.formulario_visible = es_admin
         formulario = ft.Column([
             ft.Text("Crear Nuevo Artículo", size=16, weight=ft.FontWeight.BOLD),
             ft.Row([self.txt_nombre, self.txt_unidad, self.txt_categoria],
                    wrap=True),
             ft.Row([self.txt_costo, self.txt_precio, self.txt_stock_minimo],
                    wrap=True),
+            ft.Text("Compra inicial (opcional)", size=14, weight=ft.FontWeight.BOLD),
+            ft.Row([self.txt_compra_cantidad, self.txt_compra_costo, self.dd_proveedor],
+                   wrap=True),
+            self.chk_serie,
+            self.txt_seriales,
             self.btn_crear if es_admin else ft.Container(),
             self.txt_error,
             self.txt_info,
@@ -112,6 +148,28 @@ class ArticlesView:
             self.txt_error.value = f"Error al cargar artículos: {ex}"
         self.page.update()
 
+    def cargar_proveedores(self):
+        """Rellena el dropdown de proveedores (RF-020). Opcional: sin proveedor."""
+        opciones = [ft.dropdown.Option(key="", text="(Sin proveedor)")]
+        if self.usuario.get("rol") != "admin":
+            self.dd_proveedor.options = opciones
+            self.dd_proveedor.value = ""
+            return
+        try:
+            data = self.api_cliente.listar_proveedores(self.token, activo=True)
+            for prov in data.get("proveedores", []):
+                opciones.append(ft.dropdown.Option(
+                    key=str(prov["id"]), text=prov.get("nombre", "")))
+        except Exception as ex:
+            self.txt_error.value = f"Error al cargar proveedores: {ex}"
+        self.dd_proveedor.options = opciones
+        self.dd_proveedor.value = ""
+
+    def on_serie_change(self, e: ft.ControlEvent):
+        """Muestra u oculta el campo de seriales según el rastreo (RF-021)."""
+        self.txt_seriales.visible = bool(self.chk_serie.value)
+        self.page.update()
+
     def on_crear_click(self, e: ft.ControlEvent):
         """Crea un artículo con los datos del formulario (solo admin)."""
         name = (self.txt_nombre.value or "").strip()
@@ -127,6 +185,31 @@ class ArticlesView:
             self.page.update()
             return
 
+        cantidad = (self.txt_compra_cantidad.value or "").strip()
+        costo_compra = (self.txt_compra_costo.value or "").strip()
+        rastrear = bool(self.chk_serie.value)
+        seriales = parsear_seriales(self.txt_seriales.value) if rastrear else []
+
+        if cantidad and not costo_compra:
+            self.txt_error.value = "Indique el costo de compra para la cantidad comprada"
+            self.txt_info.value = ""
+            self.page.update()
+            return
+
+        if rastrear and cantidad:
+            if not re.fullmatch(r"\d+", cantidad) or int(cantidad) <= 0:
+                self.txt_error.value = "La cantidad comprada debe ser un número entero positivo para artículos con serie"
+                self.txt_info.value = ""
+                self.page.update()
+                return
+            if len(seriales) != int(cantidad):
+                self.txt_error.value = (
+                    f"Se requiere un serial por unidad: {cantidad} unidades "
+                    f"y {len(seriales)} seriales")
+                self.txt_info.value = ""
+                self.page.update()
+                return
+
         datos = {
             "name": name,
             "unit_of_measure": unidad,
@@ -134,15 +217,27 @@ class ArticlesView:
             "price": price,
             "minimum_stock": minimum_stock,
             "category": category,
+            "serial_tracked": rastrear,
+            "supplier_id": int(self.dd_proveedor.value) if self.dd_proveedor.value else None,
         }
+        if cantidad:
+            datos["purchase_quantity"] = cantidad
+            datos["purchase_cost"] = costo_compra
+        if rastrear:
+            datos["serial_numbers"] = seriales
 
         try:
             self.api_cliente.crear_articulo(self.token, datos)
             self.txt_info.value = "Artículo creado correctamente"
             self.txt_error.value = ""
             for campo in (self.txt_nombre, self.txt_unidad, self.txt_costo,
-                          self.txt_precio, self.txt_categoria):
+                          self.txt_precio, self.txt_categoria,
+                          self.txt_compra_cantidad, self.txt_compra_costo,
+                          self.txt_seriales):
                 campo.value = ""
+            self.chk_serie.value = False
+            self.txt_seriales.visible = False
+            self.dd_proveedor.value = ""
             self.cargar_articulos()
         except Exception as ex:
             self.txt_error.value = f"Error al crear artículo: {ex}"
