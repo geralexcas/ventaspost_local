@@ -11,7 +11,7 @@
 9. **Windows primero**: el objetivo del proyecto es un instalador `.exe` para Windows. Rutas y ubicación de datos se resuelven según el runtime (APPDATA, program dir). Desarrollar en Linux es aceptable, pero la compatibilidad Windows nunca se sacrifica.
 10. **Códigos de barras**: EAN-13 opcional en artículos; validación por dígito de verificación. No se aceptan otros formatos salvo enmienda.
 11. **IVA configurable**: los recibos no son documentos fiscales; el IVA es una tasa configurable por empresa y la valoración del inventario sale de su costo (promedio ponderado), no de precios seleccionados.
-12. **Seguridad de acceso**: login local con hash de clave; roles `admin` (todo) y `vendedor` (ventas, consulta de inventario, consulta y alta de clientes). Las sesiones usan token con expiración. Las contraseñas nunca se guardan en claro.
+12. **Seguridad de acceso**: login local con hash de clave; roles `admin` (todo) y `vendedor` (ventas, consulta de inventario, consulta y alta de clientes, registro de abonos y consulta de saldos, cambio del indicador de IVA exento de artículos). Las sesiones usan token con expiración. Las contraseñas nunca se guardan en claro.
 ---
 
 ## Notas de enmienda
@@ -32,3 +32,9 @@
 - **Cambio**: el rol `vendedor` puede consultar y crear clientes. No puede editarlos ni darlos de baja, ni gestionar proveedores.
 - **Referencia**: `specs/003-proveedores-clientes/spec003.md`, D-2 y permisos por rol.
 
+
+### 2026-11-25 — Vendedor: abonos, saldos e IVA exento de artículos (punto 12)
+- **Motivo**: durante una venta a crédito el vendedor necesita registrar abonos de clientes, consultar su saldo y corregir el indicador de IVA exento de un artículo sin esperar al admin.
+- **Cambio**: el rol `vendedor` puede registrar abonos, consultar saldos de clientes y cambiar el indicador `taxable` de los artículos.
+- **Lo que no cambia**: el vendedor sigue sin poder dar de alta artículos, gestionar proveedores, cambiar la tasa de IVA ni hacer ajustes de inventario. La anulación de recibos por vendedor se mantiene como ya estaba definida en la spec 007 (D-7).
+- **Referencia**: `specs/007-recibo-ventas/spec007.md`, RF-071, RF-075 y RF-078.
