@@ -1,21 +1,10 @@
 # Spec Activa
 
-**Spec actual**: **005 - Alta de artículo con compra y números de serie**
+**Spec actual**: ninguna (cola vacía)
 
-**Nombre**: Alta de artículo con compra y números de serie
+**Última spec cerrada**: **005 - Alta de artículo con compra y números de serie** (versión 1.0, completada 2026-11-25, 574 pruebas en verde).
 
-**Descripción**: Alta de artículo con cantidad comprada, costo y proveedor opcional. La compra genera movimiento `entrada` y recalcula el costo promedio ponderado. Los artículos rastreables por número de serie registran un serial por unidad.
-
-**Estado**: 🟡 Activa (pendiente de implementación). Tareas T1–T24 pendientes.
-**Versión**: 1.0
-
-**Fecha de inicio**: 2026-11-24
-
-**Responsable**: GeralexCas
-
-**Dependencias**: Spec 002 (completada), Spec 003 y Spec 006 (completadas; tabla `suppliers` disponible).
-
-**Última spec cerrada**: **006 - Datos fiscales y bancarios del proveedor** (versión 1.1, completada 2026-11-24, 463 pruebas en verde).
+**Anterior cerrada**: **006 - Datos fiscales y bancarios del proveedor** (versión 1.1, completada 2026-11-24, 463 pruebas en verde).
 
 ---
 
@@ -43,10 +32,11 @@ Antes de implementar cualquier código, leer:
 
 ## Siguientes Pasos
 
-1. Implementar la spec 005 por fases, empezando por la Fase 1 (migración 008 y modelos). Tests primero.
+1. Elegir y activar la siguiente spec (la cola está vacía).
 2. Pendiente transversal: T20 de la spec 004 (verificación manual en Windows).
+3. Pendiente de UI: verificación visual de la sección de proveedores.
 
-**Cola de specs**: 005 (activa).
+**Cola de specs**: vacía.
 
 > Notas para 005 (verificadas antes de activar):
 > - `articles` aún no tiene `supplier_id` ni `serial_tracked`; la migración 008 los añade.
@@ -71,3 +61,4 @@ Antes de implementar cualquier código, leer:
 | 2026-11-22 | Spec 005 creada (pendiente, depende de 006) | GeralexCas |
 | 2026-11-24 | Spec 006 completada (Fases 5 y 6; 463 pruebas en verde; respaldo previo a migrar conectado en arranque) | GeralexCas |
 | 2026-11-24 | Spec 005 activada | GeralexCas |
+| 2026-11-25 | Spec 005 completada (T23 y T24; criterios marcados; 574 pruebas en verde) | GeralexCas |

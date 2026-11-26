@@ -9,7 +9,7 @@ Dependencias:
 - Spec 002 - Gestión de Artículos e Inventario (completada): reutiliza `InventoryService` y el movimiento `entrada`.
 - Spec 003 - Proveedores y Clientes (en implementación): el proveedor (`suppliers`) es opcional en el alta.
 
-Estado: **pendiente de activación** (ver `specs/ACTIVE.md`).
+Estado: **completada** (2026-11-25, `pytest -q` en verde: 574 pruebas).
 
 ---
 
@@ -101,11 +101,11 @@ Estado: **pendiente de activación** (ver `specs/ACTIVE.md`).
 ---
 
 ## Criterios de Aceptación
-- [ ] Alta de artículo con `purchase_quantity` genera movimiento `entrada` y recalcula costo promedio
-- [ ] Alta sin `purchase_quantity` se comporta igual que la spec 002
-- [ ] `supplier_id` opcional; si se envía un proveedor inexistente devuelve 422
-- [ ] Artículo con `serial_tracked = true` exige un serial por unidad comprada
-- [ ] Seriales duplicados dentro de la petición o activos en otro artículo devuelven 409/422
-- [ ] Un serial `in_stock` se puede retirar con movimiento `ajuste`; uno `sold` o `removed` no
-- [ ] La operación es transaccional: un error no deja artículo ni movimientos a medias
-- [ ] `pytest -q` pasa sin errores
+- [x] Alta de artículo con `purchase_quantity` genera movimiento `entrada` y recalcula costo promedio
+- [x] Alta sin `purchase_quantity` se comporta igual que la spec 002
+- [x] `supplier_id` opcional; si se envía un proveedor inexistente devuelve 422
+- [x] Artículo con `serial_tracked = true` exige un serial por unidad comprada
+- [x] Seriales duplicados dentro de la petición o activos en otro artículo devuelven 409/422
+- [x] Un serial `in_stock` se puede retirar con movimiento `ajuste`; uno `sold` o `removed` no
+- [x] La operación es transaccional: un error no deja artículo ni movimientos a medias
+- [x] `pytest -q` pasa sin errores

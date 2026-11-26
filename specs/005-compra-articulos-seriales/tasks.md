@@ -53,5 +53,5 @@ Leyenda: ✅ completada · ⬜ pendiente.
 - ✅ **T22** Tests de UI con `pytest -q frontend/tests`. — Constitución 7 *(tests: `TestT22EnvioYValidacionUI`, `TestParseoDeSeriales`)*
 
 ## FASE 6: Cierre
-- ⬜ **T23** Ejecutar `pytest -q` completo y confirmar que pasa.
-- ⬜ **T24** Marcar criterios de aceptación en `spec005.md` y actualizar `specs/ACTIVE.md`.
+- ✅ **T23** Ejecutar `pytest -q` completo y confirmar que pasa.
+- ✅ **T24** Marcar criterios de aceptación en `spec005.md` y actualizar `specs/ACTIVE.md`.
