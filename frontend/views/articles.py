@@ -129,11 +129,21 @@ class ArticlesView:
         try:
             data = self.api_cliente.listar_articulos(self.token)
             for art in data.get("articles", []):
-                acciones = ft.Row([
-                    ft.TextButton("Ajustar",
-                                  on_click=lambda e, aid=art["id"]:
-                                  self.page.navigate(f"/inventario/{aid}")),
-                ])
+                es_admin = self.usuario.get("rol") == "admin"
+                celda_ajuste = ft.DataCell(
+                    ft.FilledButton(
+                        "Ajustar",
+                        style=ft.ButtonStyle(
+                            color=ft.Colors.BLUE,
+                            elevation=0,
+                            padding=0,
+                            bgcolor=ft.Colors.TRANSPARENT,
+                            overlay_color=ft.Colors.BLUE_50,
+                        ),
+                        expand=True,
+                        on_click=self._crear_ir_ajuste(art["id"]),
+                    )
+                ) if es_admin else ft.DataCell(ft.Text(""))
                 self.tabla.rows.append(ft.DataRow(cells=[
                     ft.DataCell(ft.Text(art.get("code", ""))),
                     ft.DataCell(ft.Text(art.get("name", ""))),
@@ -142,11 +152,17 @@ class ArticlesView:
                     ft.DataCell(ft.Text(art.get("price", ""))),
                     ft.DataCell(ft.Text(art.get("stock", ""))),
                     ft.DataCell(ft.Text(art.get("minimum_stock", ""))),
-                    ft.DataCell(acciones),
+                    celda_ajuste,
                 ]))
         except Exception as ex:
             self.txt_error.value = f"Error al cargar artículos: {ex}"
         self.page.update()
+
+    def _crear_ir_ajuste(self, article_id):
+        """Create a handler that opens the selected inventory adjustment."""
+        def ir_ajuste(e):
+            self.page.navigate(f"/inventario/{article_id}")
+        return ir_ajuste
 
     def cargar_proveedores(self):
         """Rellena el dropdown de proveedores (RF-020). Opcional: sin proveedor."""

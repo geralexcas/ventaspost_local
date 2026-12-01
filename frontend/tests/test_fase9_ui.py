@@ -74,6 +74,25 @@ class TestVistaArticulos:
         assert vista.tabla.rows, "La tabla debe mostrar los artículos"
 
     @patch('frontend.views.articles.ApiClient')
+    def test_accion_ajustar_navega_al_articulo_desde_celda(self, mock_api):
+        from frontend.views.articles import ArticlesView
+
+        page = _page_mock()
+        mock_api.return_value.listar_articulos.return_value = {
+            "articles": [ARTICULO_EJEMPLO], "total": 1,
+            "page": 1, "per_page": 50, "total_pages": 1
+        }
+
+        vista = ArticlesView(page)
+        celda_ajustar = vista.tabla.rows[0].cells[-1]
+        area_ajustar = celda_ajustar.content
+
+        assert isinstance(area_ajustar, ft.FilledButton)
+        area_ajustar.on_click(None)
+
+        page.navigate.assert_called_once_with("/inventario/1")
+
+    @patch('frontend.views.articles.ApiClient')
     def test_sin_token_redirige_login(self, mock_api):
         from frontend.views.articles import ArticlesView
 
@@ -265,6 +284,18 @@ class TestNavegacionFase9:
 
         for ruta in ("/articulos", "/inventario", "/alertas"):
             assert ruta in code, f"main.py debe manejar la ruta {ruta}"
+
+    @patch('frontend.main.InventoryAdjustmentView')
+    def test_ruta_inventario_abre_vista_con_id(self, mock_view):
+        from frontend.main import VentasPOSApp
+
+        page = _page_mock()
+        app = VentasPOSApp.__new__(VentasPOSApp)
+        app.page = page
+
+        app.on_route_change("/inventario/42")
+
+        mock_view.assert_called_once_with(page, article_id=42)
 
 
 class TestHelperSesion:
