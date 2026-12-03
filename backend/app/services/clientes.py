@@ -6,6 +6,7 @@
 from sqlalchemy.orm import Session
 from fastapi import HTTPException
 from backend.app.models.cliente import Cliente
+from backend.app.models.sales_receipt import SalesReceipt
 
 
 def listar_clientes(db: Session, activo: bool = None, nombre: str = None):
@@ -97,8 +98,22 @@ def actualizar_cliente(db: Session, cliente_id: int, nombre: str = None,
 
 
 def eliminar_cliente(db: Session, cliente_id: int, usuario_actual_id: int = None):
-    """Eliminar un cliente. RF-011."""
+    """
+    Eliminar un cliente. RF-011.
+    Spec 007, RF-073 (v1.2): un cliente con recibos emitidos o saldo pendiente no puede
+    eliminarse (409); solo puede inactivarse.
+    """
     cliente = obtener_cliente(db, cliente_id)
+    tiene_recibos = db.query(SalesReceipt).filter(
+        SalesReceipt.customer_id == cliente_id,
+        SalesReceipt.status == "emitido",
+    ).first() is not None
+    tiene_saldo = (cliente.saldo_pendiente or 0) > 0
+    if tiene_recibos or tiene_saldo:
+        raise HTTPException(
+            status_code=409,
+            detail="El cliente tiene recibos o saldo pendiente; solo puede inactivarse",
+        )
     db.delete(cliente)
     db.commit()
     return {"mensaje": f"Cliente '{cliente.nombre}' eliminado correctamente"}

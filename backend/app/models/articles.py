@@ -46,6 +46,7 @@ class Article(Base):
     active = Column(Boolean, nullable=False, default=True, server_default="1", index=True)
     supplier_id = Column(Integer, ForeignKey("suppliers.id"), nullable=True)
     serial_tracked = Column(Boolean, nullable=False, default=False, server_default="0")
+    taxable = Column(Boolean, nullable=False, default=True, server_default="1")
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at = Column(DateTime(timezone=True), nullable=True, onupdate=func.now())
 

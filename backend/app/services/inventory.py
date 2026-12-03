@@ -132,6 +132,58 @@ class InventoryService:
             "total_cost": f"{total_cost:.2f}"
         }
 
+    @classmethod
+    def registrar_salida(
+        cls,
+        db: Session,
+        article_id: int,
+        quantity: Decimal,
+        user_id: int,
+        reference: Optional[str] = None,
+    ) -> InventoryMovement:
+        """
+        Descuenta stock por venta (Spec 007, RF-076, D-5).
+        Usa UPDATE condicional `stock >= cantidad`: si dos ventas compiten por la
+        última unidad, solo una actualiza la fila (SQLite serializa las escrituras).
+        No hace commit: lo hace el llamador dentro de su transacción.
+
+        Raises:
+            HTTPException: 409 si no hay stock suficiente.
+        """
+        quantity = Decimal(str(quantity))
+        article = db.query(Article).filter(Article.id == article_id).first()
+        if article is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                                detail=f"Artículo con ID {article_id} no encontrado")
+
+        previous_stock = Decimal(str(article.stock))
+        resultado = db.execute(
+            Article.__table__.update()
+            .where(Article.__table__.c.id == article_id)
+            .where(Article.__table__.c.stock >= quantity)
+            .values(stock=Article.__table__.c.stock - quantity)
+        )
+        if resultado.rowcount != 1:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                                detail=f"Stock insuficiente para '{article.name}'")
+
+        new_stock = (previous_stock - quantity).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+        movimiento = InventoryMovement(
+            article_id=article_id,
+            type="salida",
+            quantity=quantity,
+            unit_cost=Decimal(str(article.cost)),
+            previous_stock=previous_stock,
+            new_stock=new_stock,
+            user_id=user_id,
+            date=datetime.now(timezone.utc),
+            reference=reference,
+        )
+        db.add(movimiento)
+        db.flush()
+        db.refresh(article)
+        return movimiento
+
     @staticmethod
     def listar_movimientos_articulo(
         db: Session,

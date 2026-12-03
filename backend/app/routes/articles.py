@@ -8,7 +8,7 @@ Constitución: Punto 12 - Roles admin (todo) y vendedor (lectura).
 
 from decimal import Decimal
 from typing import Optional
-from fastapi import APIRouter, Depends, Query, status, UploadFile, File
+from fastapi import APIRouter, Depends, HTTPException, Query, status, UploadFile, File
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
@@ -328,3 +328,28 @@ def listar_movimientos_articulo(
         page=page,
         per_page=per_page
     )
+
+
+@router.put(
+    "/{id}/taxable",
+    response_model=ArticleResponse,
+    summary="Cambiar el indicador de IVA de un artículo"
+)
+def cambiar_taxable_articulo(
+    id: int,
+    datos: dict,
+    db: Session = Depends(get_db),
+    usuario: User = Depends(get_usuario_actual),
+):
+    """
+    Cambia `taxable` (gravado o exento). Admin y vendedor (Spec 007, RF-071, RF-078).
+    No altera recibos emitidos: cada línea guarda su propio indicador.
+    """
+    if "taxable" not in datos or not isinstance(datos["taxable"], bool):
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            detail="El campo 'taxable' debe ser booleano")
+    articulo = ArticleService.obtener_articulo(db, id)
+    articulo.taxable = datos["taxable"]
+    db.commit()
+    db.refresh(articulo)
+    return articulo

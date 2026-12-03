@@ -639,6 +639,7 @@ def generar_verificador_ean13(prefix: str) -> str:
 - [x] Stock se actualiza correctamente en ajustes de inventario
 - [x] Movimientos de inventario se registran correctamente
 - [x] Historial de movimientos es accesible
+- [ ] Desde el listado de artículos, el administrador puede abrir el ajuste del artículo seleccionado mediante la acción "Ajustar"
 
 ### Alertas
 - [x] Alertas de stock mínimo funcionan

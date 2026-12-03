@@ -82,6 +82,26 @@ Antes de crear la spec 003 se revisó la estructura del proyecto. Se encontraron
 
 ---
 
+### Versión 1.3 (2026-11-30) — Corrección de acceso al ajuste desde artículos
+**Estado**: Implementada; pendiente de retest manual
+**Responsable**: GeralexCas
+
+**Motivo**: La acción «Ajustar» del listado se había cambiado de un botón a texto con evento `DataCell.on_tap`. Los registros compartidos mostraban las peticiones de carga inicial, pero ninguna petición de artículo o movimientos después de elegir la acción.
+
+**Alcance**:
+- Mostrar «Ajustar» como `FilledButton` de tamaño explícito en la celda de acciones, solo para admin.
+- Navegar a `/inventario/{id}` desde el evento del propio botón.
+- Añadir pruebas que comprueben el clic y el despacho de la ruta con el identificador correcto.
+
+**Fuera de alcance**: cambios de API, backend, permisos y cálculo del promedio ponderado.
+
+**Verificación**:
+- `pytest -q frontend/tests/test_fase9_ui.py`: 19 pruebas pasan.
+- `pytest -q`: 761 pruebas pasan tras sustituir el contenedor por un botón explícito.
+- Pendiente: retest manual del clic en la aplicación ejecutándose con `start_all.sh`.
+
+---
+
 ## Decisiones de Diseño
 
 ### 1. Uso de Decimal para valores monetarios y stock

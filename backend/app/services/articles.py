@@ -14,6 +14,7 @@ from sqlalchemy import func
 from fastapi import HTTPException, status
 
 from backend.app.models import Article, InventoryMovement, Proveedor
+from backend.app.models.sales_receipt import SalesReceipt, SalesReceiptLine
 from backend.app.schemas.articles import ArticleCreate, ArticleUpdate
 from backend.app.services.inventory import calcular_costo_promedio
 from backend.app.services.serial_numbers import dar_de_alta_seriales
@@ -293,6 +294,12 @@ class ArticleService:
                 detail="El campo 'codigo_barras' es inmutable y no puede modificarse"
             )
 
+        if data.get("active") is False and article.active and cls._tiene_ventas(db, id):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="El artículo tiene ventas registradas y no puede inactivarse"
+            )
+
         # Actualizar campos mutables
         campos_mutables = [
             "name", "description", "cost", "price", "stock",
@@ -311,6 +318,16 @@ class ArticleService:
 
         return article
 
+    @staticmethod
+    def _tiene_ventas(db: Session, article_id: int) -> bool:
+        """True si el artículo aparece en alguna línea de recibo emitido (Spec 007, RF-073)."""
+        return db.query(SalesReceiptLine).join(
+            SalesReceipt, SalesReceipt.id == SalesReceiptLine.receipt_id
+        ).filter(
+            SalesReceiptLine.article_id == article_id,
+            SalesReceipt.status == "emitido",
+        ).first() is not None
+
     @classmethod
     def eliminar_articulo(cls, db: Session, id: int, forzar_fisico: bool = False) -> Dict[str, Any]:
         """
@@ -321,6 +338,12 @@ class ArticleService:
         RF-010 / Decisión D-004.
         """
         article = cls.obtener_articulo(db, id)
+
+        if cls._tiene_ventas(db, id):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="El artículo tiene ventas registradas y no puede eliminarse ni inactivarse"
+            )
 
         tiene_movimientos = db.query(InventoryMovement).filter(
             InventoryMovement.article_id == id

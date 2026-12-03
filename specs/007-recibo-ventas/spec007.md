@@ -12,7 +12,7 @@ Dependencias:
 - Spec 006 - Datos fiscales (completada): sin dependencia directa.
 - Constitución, puntos 3 (CSV), 4 (spec antes que código), 5 (lógica en servicios), 7 (tests), 8 (montos con `Decimal`), 11 (IVA configurable) y 12 (roles, con enmienda del 2026-11-25).
 
-Estado: **activa** (ver `specs/ACTIVE.md`). Requiere la enmienda al punto 12 de la constitución (2026-11-25), ya registrada.
+Estado: **completada** (2026-11-28, 751 pruebas en verde; ver `specs/ACTIVE.md`). Requiere la enmienda al punto 12 de la constitución (2026-11-25), ya registrada.
 
 Fuera de alcance: caja mínima (módulo de caja, cierre y arqueo). Ver "Pendientes fuera de esta spec".
 
@@ -165,28 +165,28 @@ Los importes usan `Numeric(15, 2)` y se manipulan como `Decimal` (D-8). **Nota**
 ---
 
 ## Criterios de Aceptación
-- [ ] El IVA se calcula sobre el subtotal gravado ya descontado, con un único redondeo, usando la tasa de `company_settings` (RF-072).
-- [ ] Un artículo exento no genera IVA ni en su línea ni en el total (RF-071, RF-072).
-- [ ] Un recibo sin cliente o sin líneas devuelve 422 (RF-072, D-3).
-- [ ] Cantidad cero o negativa, y cobro cero, devuelven 422 (RF-072, RF-074).
-- [ ] El descuento se reparte proporcionalmente y la suma de partes es exactamente el descuento (RF-072).
-- [ ] Un recibo se paga con combinación de efectivo, plástico y crédito; la suma de cobros inmediatos no supera el total (RF-074).
-- [ ] Crédito con `limite_credito = 0` devuelve 422 (RF-074, D-11).
-- [ ] Una venta a crédito no supera el saldo disponible del cliente (422) (RF-074).
-- [ ] Un abono reduce el saldo global; no puede superar el saldo pendiente (422) (RF-075).
-- [ ] Emitir un recibo genera movimientos `salida` y, para rastreables, marca los seriales como `sold` (RF-076).
-- [ ] Stock insuficiente rechaza el recibo con 409 y no deja nada a medias (RF-076).
-- [ ] Dos ventas por la última unidad: solo una se confirma; la otra recibe 409 (RF-076).
-- [ ] Un fallo a mitad de la emisión no deja recibo, cobros, movimientos, seriales ni número consumido (RF-076).
-- [ ] Anular repone stock, devuelve seriales a `in_stock` y reduce el saldo; no se puede anular dos veces (409) (RF-077).
-- [ ] Anular nunca deja el saldo negativo: lo abonado al recibo se devuelve en efectivo, queda en `customer_refunds` y en `cash_movements`, y el saldo baja solo en lo pendiente del recibo (RF-077, D-12).
-- [ ] Un abono se reparte por FIFO entre recibos pendientes y se guarda en `payment_applications` (RF-075).
-- [ ] Un recibo anulado conserva su número y no se reutiliza (RF-072, D-9).
-- [ ] Admin y vendedor pueden anular; el vendedor no puede cambiar la tasa de IVA ni dar de alta artículos (403) (RF-078).
-- [ ] Un artículo con líneas en recibos emitidos no puede eliminarse ni inactivarse (409) (RF-073).
-- [ ] Un cliente con recibos o saldo no puede eliminarse; solo inactivarse (409) (RF-073).
-- [ ] Cambiar `taxable` después de vender no altera recibos ya emitidos ni sus anulaciones (RF-071).
-- [ ] `pytest -q` pasa sin errores, incluidos los tests de frontend (constitución 7).
+- [x] El IVA se calcula sobre el subtotal gravado ya descontado, con un único redondeo, usando la tasa de `company_settings` (RF-072).
+- [x] Un artículo exento no genera IVA ni en su línea ni en el total (RF-071, RF-072).
+- [x] Un recibo sin cliente o sin líneas devuelve 422 (RF-072, D-3).
+- [x] Cantidad cero o negativa, y cobro cero, devuelven 422 (RF-072, RF-074).
+- [x] El descuento se reparte proporcionalmente y la suma de partes es exactamente el descuento (RF-072).
+- [x] Un recibo se paga con combinación de efectivo, plástico y crédito; la suma de cobros inmediatos no supera el total (RF-074).
+- [x] Crédito con `limite_credito = 0` devuelve 422 (RF-074, D-11).
+- [x] Una venta a crédito no supera el saldo disponible del cliente (422) (RF-074).
+- [x] Un abono reduce el saldo global; no puede superar el saldo pendiente (422) (RF-075).
+- [x] Emitir un recibo genera movimientos `salida` y, para rastreables, marca los seriales como `sold` (RF-076).
+- [x] Stock insuficiente rechaza el recibo con 409 y no deja nada a medias (RF-076).
+- [x] Dos ventas por la última unidad: solo una se confirma; la otra recibe 409 (RF-076).
+- [x] Un fallo a mitad de la emisión no deja recibo, cobros, movimientos, seriales ni número consumido (RF-076).
+- [x] Anular repone stock, devuelve seriales a `in_stock` y reduce el saldo; no se puede anular dos veces (409) (RF-077).
+- [x] Anular nunca deja el saldo negativo: lo abonado al recibo se devuelve en efectivo, queda en `customer_refunds` y en `cash_movements`, y el saldo baja solo en lo pendiente del recibo (RF-077, D-12).
+- [x] Un abono se reparte por FIFO entre recibos pendientes y se guarda en `payment_applications` (RF-075).
+- [x] Un recibo anulado conserva su número y no se reutiliza (RF-072, D-9).
+- [x] Admin y vendedor pueden anular; el vendedor no puede cambiar la tasa de IVA ni dar de alta artículos (403) (RF-078).
+- [x] Un artículo con líneas en recibos emitidos no puede eliminarse ni inactivarse (409) (RF-073).
+- [x] Un cliente con recibos o saldo no puede eliminarse; solo inactivarse (409) (RF-073).
+- [x] Cambiar `taxable` después de vender no altera recibos ya emitidos ni sus anulaciones (RF-071).
+- [x] `pytest -q` pasa sin errores, incluidos los tests de frontend (constitución 7).
 
 ---
 

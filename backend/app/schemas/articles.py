@@ -184,6 +184,7 @@ class ArticleResponse(BaseModel):
     unit_of_measure: str
     category: Optional[str] = None
     active: bool
+    taxable: bool = True
     created_at: str
     updated_at: Optional[str] = None
 

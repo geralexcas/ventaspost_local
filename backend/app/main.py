@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from backend.app.db import engine, Base, inicializar_bd
 from backend.app.models import Role, User, SessionToken
-from backend.app.routes import auth, users, articles, movements, proveedores, clientes, serial_numbers
+from backend.app.routes import auth, users, articles, movements, proveedores, clientes, serial_numbers, company_settings, sales
 
 app = FastAPI(
     title="VentasPOS API",
@@ -34,6 +34,8 @@ app.include_router(movements.router)
 app.include_router(proveedores.router)
 app.include_router(clientes.router)
 app.include_router(serial_numbers.router)
+app.include_router(company_settings.router)
+app.include_router(sales.router)
 
 
 # Evento startup: inicializar base de datos

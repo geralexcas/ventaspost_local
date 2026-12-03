@@ -17,6 +17,8 @@ MIGRACIONES_REGISTRADAS = [
     "006_create_clientes",
     "007_rename_proveedores_to_suppliers",
     "008_article_purchase_and_serials",
+    "009_sales_receipts",
+    "010_serial_sold_receipt",
 ]
 
 

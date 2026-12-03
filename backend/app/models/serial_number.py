@@ -36,6 +36,7 @@ class SerialNumber(Base):
     serial = Column(String(100), nullable=False)
     status = Column(String(20), nullable=False, default="in_stock", server_default="in_stock", index=True)
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    sold_receipt_id = Column(Integer, ForeignKey("sales_receipts.id"), nullable=True, index=True)
 
     articulo = relationship("Article", back_populates="serials")
 
