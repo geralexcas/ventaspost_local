@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+from PySide6.QtWidgets import QDialog
+
 from frontend.tests.conftest import ARTICLE_A
 from frontend.ui.views.products_view import (
     ArticleFormDialog,
@@ -78,6 +80,31 @@ def test_article_dialog_validates_serials_per_unit(qtbot):
     assert payload["purchase_quantity"] == "2"
 
 
+def test_article_dialog_rejects_duplicate_serials_without_closing(qtbot):
+    dialog = ArticleFormDialog(suppliers=[])
+    qtbot.addWidget(dialog)
+
+    dialog.name_input.setText("Taladro")
+    dialog.unit_input.setText("unidad")
+    dialog.cost_input.setText("100.00")
+    dialog.price_input.setText("150.00")
+    dialog.serial_check.setChecked(True)
+    dialog.purchase_quantity_input.setText("2")
+    dialog.serials_input.setPlainText("SER-1\nSER-1")
+
+    dialog._on_accept()
+
+    assert "repetidos" in dialog.error_label.text()
+    assert "SER-1" in dialog.error_label.text()
+    assert dialog.result() != dialog.DialogCode.Accepted
+    # Los datos siguen en el formulario para corregirlos.
+    assert dialog.serials_input.toPlainText() == "SER-1\nSER-1"
+
+    dialog.serials_input.setPlainText("SER-1\nSER-2")
+    dialog._on_accept()
+    assert dialog.result() == dialog.DialogCode.Accepted
+
+
 def test_parse_serials_accepts_lines_and_commas():
     assert parse_serials("A\nB, C ,, D") == ["A", "B", "C", "D"]
 
@@ -148,3 +175,54 @@ def test_open_new_dialog_refreshes_suppliers(
 
     names = [supplier["nombre"] for supplier in captured["suppliers"]]
     assert "Proveedor Nuevo" in names
+
+
+def test_new_article_backend_error_reopens_dialog(
+    qtbot, fake_inventory, fake_partners, monkeypatch
+):
+    view = ProductsView(fake_inventory, fake_partners, is_admin=True)
+    qtbot.addWidget(view)
+    qtbot.waitUntil(lambda: len(view.suppliers) == 1, timeout=3000)
+
+    class FakeLabel:
+        def __init__(self):
+            self.text = ""
+
+        def setText(self, text):
+            self.text = text
+
+    class FakeDialog:
+        instances = []
+
+        def __init__(self, suppliers=None, parent=None):
+            self.error_label = FakeLabel()
+            self.exec_count = 0
+            FakeDialog.instances.append(self)
+
+        def exec(self):
+            self.exec_count += 1
+            # Primer intento envía a guardar; tras el error se cancela.
+            if self.exec_count == 1:
+                return QDialog.DialogCode.Accepted
+            return QDialog.DialogCode.Rejected
+
+        def data(self):
+            return {"name": "Taladro", "serial_numbers": ["SER-1", "SER-1"]}
+
+    def failing_create(payload):
+        raise RuntimeError("Hay números de serie repetidos en la petición")
+
+    monkeypatch.setattr(
+        "frontend.ui.views.products_view.ArticleFormDialog", FakeDialog
+    )
+    monkeypatch.setattr(fake_inventory, "create_article", failing_create)
+
+    view.open_new_dialog()
+    qtbot.waitUntil(
+        lambda: bool(FakeDialog.instances) and FakeDialog.instances[0].exec_count == 2,
+        timeout=3000,
+    )
+
+    dialog = FakeDialog.instances[0]
+    assert "repetidos" in dialog.error_label.text
+    assert dialog.data()["serial_numbers"] == ["SER-1", "SER-1"]

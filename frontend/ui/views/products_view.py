@@ -198,12 +198,15 @@ class ArticleFormDialog(QDialog):
         for label, value in (("costo", self.cost_input.text()), ("precio", self.price_input.text())):
             if _decimal_text(value) is None:
                 return f"El {label} debe ser un número válido"
-        if not self.is_edit:
-            if self.serial_check.isChecked() and self.purchase_quantity_input.text().strip():
+        if not self.is_edit and self.serial_check.isChecked():
+            serials = parse_serials(self.serials_input.toPlainText())
+            repeated = sorted({serial for serial in serials if serials.count(serial) > 1})
+            if repeated:
+                return "Hay números de serie repetidos: " + ", ".join(repeated)
+            if self.purchase_quantity_input.text().strip():
                 quantity = self.purchase_quantity_input.text().strip()
                 if not re.fullmatch(r"\d+", quantity) or int(quantity) <= 0:
                     return "La cantidad comprada debe ser un entero positivo para artículos con serie"
-                serials = parse_serials(self.serials_input.toPlainText())
                 if len(serials) != int(quantity):
                     return f"Se requiere un serial por unidad: {quantity} unidades y {len(serials)} seriales"
         return ""
@@ -497,6 +500,9 @@ class ProductsView(QWidget):
         self.status_label.setText("")
         dialog = ArticleFormDialog(suppliers=self.suppliers, parent=self)
         dialog.barcode_generator = self.inventory_service.generate_barcode
+        self._run_new_article_dialog(dialog)
+
+    def _run_new_article_dialog(self, dialog: ArticleFormDialog) -> None:
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         payload = dialog.data()
@@ -504,8 +510,15 @@ class ProductsView(QWidget):
         run_async(
             lambda: self.inventory_service.create_article(payload),
             on_success=self._on_saved,
-            on_error=self._on_save_error,
+            on_error=lambda message: self._on_new_article_error(dialog, message),
         )
+
+    def _on_new_article_error(self, dialog: ArticleFormDialog, message: str) -> None:
+        # El backend rechazó el guardado: conserva el formulario abierto con
+        # los datos capturados para que el usuario corrija y reintente.
+        self.status_label.setText("")
+        dialog.error_label.setText(message)
+        self._run_new_article_dialog(dialog)
 
     def open_edit_dialog(self) -> None:
         if not self.is_admin:
