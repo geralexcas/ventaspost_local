@@ -8,7 +8,11 @@ echo "========================================"
 echo ""
 
 # Navegar al directorio backend
-cd "$(dirname "$0")/../backend"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT/backend"
+
+# El paquete backend vive en la raíz del repositorio.
+export PYTHONPATH="$ROOT:$ROOT/backend${PYTHONPATH:+:$PYTHONPATH}"
 
 # Verificar si hay entorno virtual
 echo "Verificando entorno virtual..."

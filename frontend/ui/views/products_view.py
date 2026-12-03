@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from decimal import Decimal, InvalidOperation
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
@@ -457,11 +457,22 @@ class ProductsView(QWidget):
     def _on_error(self, message: str) -> None:
         self.status_label.setText(f"Error al cargar artículos: {message}")
 
-    def _load_suppliers(self) -> None:
+    def _load_suppliers(
+        self,
+        on_loaded: Optional[Callable[[], None]] = None,
+        on_error: Optional[Callable[[str], None]] = None,
+        on_finished: Optional[Callable[[], None]] = None,
+    ) -> None:
+        def apply(suppliers: List[Dict[str, Any]]) -> None:
+            self._apply_suppliers(suppliers)
+            if on_loaded is not None:
+                on_loaded()
+
         run_async(
             lambda: self.partners_service.list_suppliers(active=True),
-            on_success=self._apply_suppliers,
-            on_error=lambda _message: None,
+            on_success=apply,
+            on_error=on_error or (lambda _message: None),
+            on_finished=on_finished,
         )
 
     def _apply_suppliers(self, suppliers: List[Dict[str, Any]]) -> None:
@@ -471,6 +482,19 @@ class ProductsView(QWidget):
     def open_new_dialog(self) -> None:
         if not self.is_admin:
             return
+        # Refresca los proveedores antes de abrir el formulario: la lista
+        # cargada al crear la vista puede estar desactualizada si el usuario
+        # creó un proveedor después.
+        self.status_label.setText("Cargando proveedores…")
+        self.new_button.setDisabled(True)
+        self._load_suppliers(
+            on_loaded=self._show_new_dialog,
+            on_error=self._on_save_error,
+            on_finished=lambda: self.new_button.setDisabled(False),
+        )
+
+    def _show_new_dialog(self) -> None:
+        self.status_label.setText("")
         dialog = ArticleFormDialog(suppliers=self.suppliers, parent=self)
         dialog.barcode_generator = self.inventory_service.generate_barcode
         if dialog.exec() != QDialog.DialogCode.Accepted:

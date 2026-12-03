@@ -116,3 +116,35 @@ def test_inventory_adjustment_refreshes_after_success(
         )
     )
     assert fake_inventory.calls["adjust"][0]["quantity"] == "5"
+
+
+def test_open_new_dialog_refreshes_suppliers(
+    qtbot, fake_inventory, fake_partners, monkeypatch
+):
+    view = ProductsView(fake_inventory, fake_partners, is_admin=True)
+    qtbot.addWidget(view)
+    qtbot.waitUntil(lambda: len(view.suppliers) == 1, timeout=3000)
+
+    # El proveedor se crea después de que la vista ya exista.
+    fake_partners.suppliers.append(
+        {"id": 2, "nombre": "Proveedor Nuevo", "activo": True}
+    )
+
+    captured = {}
+
+    class FakeDialog:
+        def __init__(self, suppliers=None, parent=None):
+            captured["suppliers"] = list(suppliers or [])
+
+        def exec(self):
+            return 0  # Rejected: no se guarda nada
+
+    monkeypatch.setattr(
+        "frontend.ui.views.products_view.ArticleFormDialog", FakeDialog
+    )
+
+    view.open_new_dialog()
+    qtbot.waitUntil(lambda: "suppliers" in captured, timeout=3000)
+
+    names = [supplier["nombre"] for supplier in captured["suppliers"]]
+    assert "Proveedor Nuevo" in names
