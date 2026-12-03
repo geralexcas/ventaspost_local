@@ -97,7 +97,8 @@ class ArticleService:
             minimum_stock=articulo_in.minimum_stock,
             unit_of_measure=articulo_in.unit_of_measure,
             category=articulo_in.category,
-            active=articulo_in.active
+            active=articulo_in.active,
+            taxable=articulo_in.taxable
         )
 
         db.add(nuevo_articulo)

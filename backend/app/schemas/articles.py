@@ -75,6 +75,7 @@ class ArticleCreate(ArticleBase):
     supplier_id: Optional[int] = Field(None, description="Proveedor (suppliers.id), opcional")
     serial_tracked: bool = Field(False, description="Rastreo por número de serie")
     serial_numbers: Optional[List[str]] = Field(None, description="Seriales de las unidades compradas")
+    taxable: bool = Field(True, description="Gravado con IVA (por defecto True)")
 
     @field_validator("purchase_quantity")
     def validar_cantidad_compra(cls, v: Optional[Decimal]) -> Optional[Decimal]:

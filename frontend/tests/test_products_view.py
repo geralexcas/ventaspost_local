@@ -58,6 +58,21 @@ def test_article_dialog_requires_name_and_numeric_prices(qtbot):
     assert dialog.error_label.text() == ""
 
 
+def test_article_dialog_includes_taxable_in_payload(qtbot):
+    dialog = ArticleFormDialog(suppliers=[])
+    qtbot.addWidget(dialog)
+
+    dialog.name_input.setText("Producto")
+    dialog.unit_input.setText("unidad")
+    dialog.cost_input.setText("10.00")
+    dialog.price_input.setText("15.00")
+
+    assert dialog.data()["taxable"] is True
+
+    dialog.taxable_check.setChecked(False)
+    assert dialog.data()["taxable"] is False
+
+
 def test_article_dialog_validates_serials_per_unit(qtbot):
     dialog = ArticleFormDialog(suppliers=[])
     qtbot.addWidget(dialog)

@@ -243,6 +243,7 @@ class ArticleFormDialog(QDialog):
             "stock": self.stock_input.text().strip() or "0.000",
             "minimum_stock": self.minimum_input.text().strip() or "0.000",
             "serial_tracked": self.serial_check.isChecked(),
+            "taxable": self.taxable_check.isChecked(),
             "supplier_id": self.supplier_combo.currentData(),
         }
         barcode = self.barcode_input.text().strip()

@@ -84,6 +84,20 @@ class TestT5ServicioCrearYListar:
         assert article.cost == Decimal("15.50")
         assert article.stock == Decimal("100.000")
 
+    def test_01b_crear_articulo_no_gravado(self, test_db):
+        """T5 | Hecho cuando: taxable=False se guarda en el artículo creado"""
+        assert ArticleService is not None
+
+        datos = ArticleCreate(
+            name="Producto sin IVA",
+            cost=Decimal("10.00"),
+            price=Decimal("15.00"),
+            unit_of_measure="unidad",
+            taxable=False,
+        )
+        article = ArticleService.crear_articulo(test_db, datos)
+        assert article.taxable is False
+
     def test_02_crear_articulo_autogenera_codigo(self, test_db):
         """T5 | Hecho cuando: autogenera código en formato ART-0001, ART-0002 si viene vacío o None"""
         assert ArticleService is not None
