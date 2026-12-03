@@ -1,138 +1,46 @@
-"""
-Aplicación principal de VentasPOS Frontend.
-Manejo de rutas y navegación entre vistas.
-"""
+"""VentasPOS desktop entry point (PySide6)."""
 
-import flet as ft
-from frontend.views.login import LoginView
-from frontend.views.menu import MenuView
-from frontend.views.users import UsersView
-from frontend.views.articles import ArticlesView
-from frontend.views.proveedores import ProveedoresView
-from frontend.views.inventory import InventoryAdjustmentView
-from frontend.views.alerts import AlertsView
-from frontend.services.session import obtener_sesion
+from __future__ import annotations
 
+import sys
+from pathlib import Path
 
-class VentasPOSApp:
-    """
-    Aplicación principal que maneja la navegación entre vistas.
-    """
-    
-    def __init__(self, page: ft.Page):
-        """
-        Inicializa la aplicación.
-        
-        Args:
-            page: Objeto Page de Flet
-        """
-        self.page = page
-        self.page.on_route_change = self.on_route_change
-        self.page.on_view_pop = self.on_view_pop
-        
-        # Configuración de la página
-        self.page.title = "VentasPOS"
-        self.page.theme_mode = ft.ThemeMode.LIGHT
-        
-        # Llamar manualmente al handler para la ruta inicial
-        # Esto evita problemas de sincronización con navigate()
-        self.on_route_change("/login")
-    
-    def on_route_change(self, route):
-        """
-        Maneja cambios de ruta.
-        Configura `page.on_route_change`, maneja `/login`, `/menu`, `/usuarios`
-        RF-001, RF-004, RF-006, RF-007, RF-008
-        
-        Args:
-            route: Ruta actual (str) o evento RouteChangeEvent de Flet
-        """
-        if not isinstance(route, str):
-            route = route.route
+# Allow ``python frontend/main.py`` as well as ``python -m frontend.main``.
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-        # Limpiar la página
-        self.page.controls.clear()
-        
-        # Implementar redirección automática a /login sin token
-        token = obtener_sesion(self.page).get("token") or ""
-        
-        if route == "/login":
-            # Siempre permitir login
-            LoginView(self.page)
-        elif route == "/menu":
-            if not token:
-                self.page.navigate("/login")
-                return
-            MenuView(self.page)
-        elif route == "/usuarios":
-            if not token:
-                self.page.navigate("/login")
-                return
-            UsersView(self.page)
-        elif route == "/articulos":
-            if not token:
-                self.page.navigate("/login")
-                return
-            ArticlesView(self.page)
-        elif route == "/proveedores":
-            if not token:
-                self.page.navigate("/login")
-                return
-            ProveedoresView(self.page)
-        elif route.startswith("/inventario"):
-            if not token:
-                self.page.navigate("/login")
-                return
-            partes = route.split("/")
-            articulo_id = None
-            if len(partes) > 2 and partes[2].isdigit():
-                articulo_id = int(partes[2])
-            if articulo_id is None:
-                # Sin artículo seleccionado, ir al listado
-                self.page.navigate("/articulos")
-                return
-            InventoryAdjustmentView(self.page, articulo_id=articulo_id)
-        elif route == "/alertas":
-            if not token:
-                self.page.navigate("/login")
-                return
-            AlertsView(self.page)
-        else:
-            # Ruta desconocida, redirigir a login
-            self.page.navigate("/login")
-        
-        self.page.update()
-    
-    def on_view_pop(self, view_pop_event: ft.ViewPopEvent):
-        """
-        Maneja el evento de pop de vista (navegación atrás).
-        
-        Args:
-            view_pop_event: Evento de pop
-        """
-        # Limpiar la página
-        self.page.controls.clear()
-        
-        # Navegar a login si no hay sesión
-        token = obtener_sesion(self.page).get("token") or ""
-        if not token:
-            self.page.navigate("/login")
-        else:
-            # Forzar recarga de la vista actual
-            self.on_route_change(self.page.route)
-            self.page.update()
+from PySide6.QtGui import QFont  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+from frontend.config import APP_NAME, STYLESHEET_PATH  # noqa: E402
+from frontend.ui.views.main_window import MainWindow  # noqa: E402
 
 
-def main(page: ft.Page):
-    """
-    Función principal de la aplicación.
-    
-    Args:
-        page: Objeto Page de Flet
-    """
-    VentasPOSApp(page)
+def load_stylesheet() -> str:
+    try:
+        return STYLESHEET_PATH.read_text(encoding="utf-8")
+    except OSError:
+        return ""
 
 
-# Iniciar la aplicación
+def create_application(argv=None) -> QApplication:
+    app = QApplication.instance() or QApplication(argv or sys.argv)
+    app.setApplicationName(APP_NAME)
+    app.setOrganizationName("VentasPOS")
+    app.setStyle("Fusion")
+    app.setFont(QFont("Noto Sans", 10))
+    stylesheet = load_stylesheet()
+    if stylesheet:
+        app.setStyleSheet(stylesheet)
+    return app
+
+
+def main() -> int:
+    app = create_application()
+    window = MainWindow()
+    window.show()
+    return app.exec()
+
+
 if __name__ == "__main__":
-    ft.run(main, view=ft.AppView.WEB_BROWSER)
+    raise SystemExit(main())

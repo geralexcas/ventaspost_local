@@ -4,10 +4,10 @@
 
 ```
                      ┌─────────────────────┐
-  Usuario →  Flet     │    Frontend Flet    │
+  Usuario → PySide6   │  Frontend PySide6   │
   (ventana           │  (vistas, controles)│
   escritorio)         └─────────┬───────────┘
-                                │ HTTP 127.0.0.1:8000
+                                │ HTTP 127.0.0.1:8001
                      ┌──────────▼───────────┐
                      │ FastAPI (backend/app)│
                      │  routes ← services → │
@@ -22,7 +22,7 @@
   LLM:      backend/app/libreria_cliente_ollama → http://localhost:11434
 ```
 
-- La aplicación consiste en un **FastAPI embebido** que escucha en `127.0.0.1:8000` y una **UI Flet** que lo consume. En el `.exe` de Windows ambos se ejecutan dentro del mismo proceso (FastAPI como servicio interno).
+- La aplicación consiste en un **FastAPI embebido** que escucha en `127.0.0.1:8001` y una **UI PySide6 (Qt 6)** que lo consume. En el `.exe` de Windows ambos se ejecutan dentro del mismo proceso (FastAPI como servicio interno). La app Flet anterior se conserva en `frontend_legacy/` como referencia.
 - **SQLite** es la única fuente de verdad: `inventario.sqlite` en la carpeta de datos.
 - Ollama se instala **en el host**; el paquete no lo incluye. Si no está presente, la captura de facturas muestra un aviso de compatibilidad degradada.
 
@@ -42,11 +42,16 @@ backend/
   tests/                 # pytest (integración API)
 
 frontend/
-  views/                 # vistas por módulo (login, menu, inventory, etc.)
-  components/            # componentes reusables (formularios, barra, tabla)
-  styles/                # hoja de estilos (tema claro/oscuro)
-  services/              # llamada API (cliente HTTP con httpx)
-  tests/                 # pruebas de UI (pytest, con mocks)
+  main.py                # entrada QApplication + tema QSS
+  api/                   # cliente HTTP, sesión y servicios por dominio
+  models/                # modelos de tabla QAbstractTableModel
+  ui/
+    styles/              # tema claro central (main.qss)
+    widgets/             # sidebar, lector de códigos, avisos, toasts
+    views/               # login, panel, ventas, artículos, socios, compras, usuarios
+  tests/                 # pruebas de UI (pytest + pytest-qt, offscreen)
+
+frontend_legacy/         # app Flet anterior, solo referencia
 
 ops/                     # compose.development.yaml, compose.produccion.yaml
 specs/                   # specs activas (NNN-nombre/{specNNN.md,plan.md,tasks.md})
@@ -94,7 +99,7 @@ docs/                    # esta guía, constitución, actas
 | `vendedor` | Ventas (recibos), consulta de inventario, consulta y alta de clientes |
 
 - Login por correo/clave con hash. Token con expiración de 8 horas.
-- El token se gestiona en el cliente en `frontend/services/` (válido 8 horas).
+- El token se gestiona en memoria en `frontend/api/session.py` y nunca se escribe en disco.
 
 ## 7. Captura de datos de facturas (OCR + LLM local)
 
@@ -105,11 +110,13 @@ Proceso de 4 pasos:
 3. **Validación**: el servicio valida el JSON (fecha conocida o no, artículos con nombre y costo, totales aritméticos).
 4. **Revisión manual**: la UI presenta la captura en una pantalla de revisión (campos editables) antes de guardarla.
 
+> **Estado actual**: el backend todavía no expone los endpoints de OCR/Ollama. La vista de Compras de PySide6 muestra la captura como *pendiente* y permite la recepción manual de mercancía mediante el ajuste de inventario con promedio ponderado.
+
 Si Ollama no está disponible, el usuario carga/edita manualmente.
 
 ## 8. Empaquetado de Windows (.exe)
 
-- El objetivo es un **instalador Windows** con `flet build` (Flet paquete de Python embebido).
+- El objetivo es un **instalador Windows** con el frontend PySide6 empaquetado (el mecanismo definitivo está pendiente de definir; `flet build` solo aplica al frontend legado).
 - Ruta de instalación: `Program Files/VentasPOS`; datos en `%APPDATA%\VentasPOS`.
 - El instalador no incluye Ollama: el programa detecta si `ollama` existe en el PATH y si no, explica cómo instalarlo; mientras tanto se usa captura manual.
 - Antes de publicar, validar el empaquetado: arranque limpio, dependencias empaquetadas (imports), recursos de imagen y modo offline total.
@@ -124,7 +131,7 @@ Si Ollama no está disponible, el usuario carga/edita manualmente.
 - **`Ollama no responde`**: la captura de PDFs queda en modo manual; revisar `OLLAMA_URL` en `.env` y que Ollama siga corriendo.
 - **`Port 8000 ocupado`**: cambia `PUERTO_API`.
 - **`database is locked` (SQLite)**: usar una sola sesión por proceso y `check_same_thread=False` en Linux.
-- **`El .exe no carga recursos`**: verificar los `include` de `flet build` (plantillas de prompt, imágenes del logo).
+- **`El .exe no carga recursos`**: verificar los recursos incluidos por el empaquetador de PySide6 (plantillas de prompt, imágenes del logo).
 
 ## 11. Comandos frecuentes
 
@@ -134,14 +141,14 @@ pytest -q                                  # backend
 pytest -q frontend/tests                   # UI (con mocks)
 
 # Desarrollo
-flet run frontend                       # UI con recarga
+python -m frontend.main                # UI PySide6
 uvicorn backend.app.main:app --reload  # API
 
 # Docker (solo dev/tests)
 docker compose -f ops/compose.dev.yml up --build
 
 # Empaquetado
-flet build                               # genera instalador
+# Pendiente de definir para PySide6 (el frontend legado todavía usa flet build)
 
 # Respaldos
 scripts/backup.bat                       # copia de db.sqlite

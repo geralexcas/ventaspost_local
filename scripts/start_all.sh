@@ -55,7 +55,7 @@ case $OPCION in
         # Iniciar frontend en segundo plano
         echo "[2/2] Iniciando frontend..."
         cd "$ROOT"
-        BACKEND_URL="http://localhost:8001" PYTHONPATH="$ROOT/frontend:$ROOT/backend" "$ROOT/backend/.venv/bin/flet" run frontend/main.py > /tmp/frontend.log 2>&1 &
+        BACKEND_URL="http://localhost:8001" PYTHONPATH="$ROOT:$ROOT/backend" "$PY" -m frontend.main > /tmp/frontend.log 2>&1 &
         FRONTEND_PID=$!
         echo "   Frontend PID: $FRONTEND_PID"
         echo "   Log: /tmp/frontend.log"
@@ -66,7 +66,7 @@ case $OPCION in
         echo "========================================"
         echo "Backend:  http://localhost:8001"
         echo "API Docs: http://localhost:8001/docs"
-        echo "Frontend: Se abrirá automáticamente en tu navegador"
+        echo "Frontend: ventana de escritorio PySide6"
         echo ""
         echo "Para detener la aplicación:"
         echo "  kill $BACKEND_PID $FRONTEND_PID"
@@ -84,7 +84,7 @@ case $OPCION in
         echo "Asegúrate de que el backend esté corriendo en http://localhost:8001"
         echo ""
         cd "$ROOT"
-        BACKEND_URL="http://localhost:8001" PYTHONPATH="$ROOT/frontend:$ROOT/backend" "$ROOT/backend/.venv/bin/flet" run frontend/main.py
+        BACKEND_URL="http://localhost:8001" PYTHONPATH="$ROOT:$ROOT/backend" "$PY" -m frontend.main
         ;;
     *)
         echo "Opción no válida. Usando opción 2 (segundo plano)..."
@@ -112,14 +112,14 @@ case $OPCION in
         # Iniciar frontend
         echo "[2/2] Iniciando frontend..."
         cd "$ROOT"
-        BACKEND_URL="http://localhost:8001" PYTHONPATH="$ROOT/frontend:$ROOT/backend" "$ROOT/backend/.venv/bin/flet" run frontend/main.py > /tmp/frontend.log 2>&1 &
+        BACKEND_URL="http://localhost:8001" PYTHONPATH="$ROOT:$ROOT/backend" "$PY" -m frontend.main > /tmp/frontend.log 2>&1 &
         FRONTEND_PID=$!
         echo "   Frontend PID: $FRONTEND_PID"
         
         echo ""
         echo "✓ VentasPOS iniciada en segundo plano!"
         echo "Backend: http://localhost:8001"
-        echo "Frontend: Se abrirá en tu navegador"
+        echo "Frontend: ventana de escritorio PySide6"
         echo ""
         echo "Para detener: kill $BACKEND_PID $FRONTEND_PID"
         ;;

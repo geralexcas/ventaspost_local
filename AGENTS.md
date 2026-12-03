@@ -16,7 +16,7 @@ La aplicación tendrá:
 - Python para backend y frontend.
 - Backend: **FastAPI** (servidor en `127.0.0.1`).
 - Base de datos: **SQLite** (archivo único local) + migraciones versionadas.
-- Frontend: **Flet** (interfaz de escritorio).
+- Frontend: **PySide6** (Qt 6, interfaz de escritorio nativa). La app Flet anterior se conserva en `frontend_legacy/` como referencia.
 - OCR: **Tesseract**.
 - LLM local: **Ollama**.
 - Docker: solo para el entorno de desarrollo y tests. No se usa en producción (el .exe es standalone).
@@ -25,7 +25,8 @@ La aplicación tendrá:
 ```
 ventaspos_local/
 ├── backend/        # FastAPI (lógica + API)
-├── frontend/       # Flet (interfaz de escritorio)
+├── frontend/       # PySide6 (interfaz de escritorio)
+├── frontend_legacy/ # App Flet anterior (solo referencia, no se elimina)
 ├── ops/            # docker-compose y archivos de producción
 ├── specs/          # specs activas (una carpeta por spec)
 ├── docs/           # documentación (esta guía, constitución, actas)
@@ -34,10 +35,10 @@ ventaspos_local/
 
 ## Comandos
 - **Backend (local)**: `uvicorn backend.app.main:app --reload`
-- **Frontend**: `flet run frontend/`
+- **Frontend**: `python -m frontend.main` (o `scripts/start_frontend.sh`)
 - **Desarrollo con Docker**: `docker compose -f ops/compose.dev.yml up --build`
-- **Tests backend y UI**: `pytest -q` (la UI se verifica con `pytest -q frontend/tests`)
-- **Construir instalador Windows**: `flet build`
+- **Tests backend y UI**: `pytest -q` (la UI usa `pytest-qt` en modo offscreen; ver `frontend/tests/conftest.py`)
+- **Construir instalador Windows**: pendiente de definir para PySide6; `flet build` solo aplica al frontend legado.
 - **Arrancar el entorno completo**: `scripts/start_all.sh` (Linux). En Windows no hay `.bat`; ejecutar el mismo script desde Git Bash.
 
 ## Reglas

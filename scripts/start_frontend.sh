@@ -1,6 +1,8 @@
 #!/bin/bash
-# Script para iniciar el frontend de VentasPOS
+# Script para iniciar el frontend de VentasPOS (PySide6)
 # Uso: ./scripts/start_frontend.sh
+
+set -e
 
 echo "========================================"
 echo "Iniciando Frontend de VentasPOS..."
@@ -11,9 +13,9 @@ echo ""
 cd "$(dirname "$0")/.."
 
 # Verificar que el backend está disponible
-echo "Verificando conexión con backend en http://localhost:8001..."
-if ! curl -s http://localhost:8001/api/v1/health > /dev/null 2>&1; then
-    echo "⚠️  Backend no está disponible en http://localhost:8001"
+echo "Verificando conexión con backend en http://127.0.0.1:8001..."
+if ! curl -s http://127.0.0.1:8001/api/v1/health > /dev/null 2>&1; then
+    echo "⚠️  Backend no está disponible en http://127.0.0.1:8001"
     echo "   Inicia primero el backend con: ./scripts/start_backend.sh"
     exit 1
 fi
@@ -21,35 +23,26 @@ fi
 echo "✓ Backend está disponible!"
 echo ""
 
-# Añadir directorios al PYTHONPATH
-export PYTHONPATH=./frontend:./backend:$PYTHONPATH
-
 # Verificar si hay entorno virtual
-echo "Verificando entorno virtual..."
 if [ -d "backend/.venv" ]; then
     echo "Usando entorno virtual: backend/.venv"
     source backend/.venv/bin/activate
 fi
 
-# Verificar que flet está instalado
-echo "Verificando dependencias..."
-python -c "import flet" 2>/dev/null
-if [ $? -ne 0 ]; then
-    echo "Error: Flet no instalado. Intentando instalar..."
-    pip install flet
+# Verificar que PySide6 está instalado
+if ! python -c "import PySide6" 2>/dev/null; then
+    echo "Error: PySide6 no está instalado."
+    echo "Instálalo con: backend/.venv/bin/pip install -r frontend/requirements.txt"
+    exit 1
 fi
 
-# Iniciar la aplicación
+# El paquete frontend vive en la raíz del repositorio.
+export PYTHONPATH="$PWD:$PYTHONPATH"
+export BACKEND_URL="${BACKEND_URL:-http://127.0.0.1:8001}"
+
 echo ""
-echo "Frontend listo!"
-echo "Aplicación abrirá en tu navegador por defecto"
-echo ""
-echo "Presiona Ctrl+C para detener la aplicación..."
+echo "Frontend listo. Abriendo la ventana de VentasPOS..."
+echo "Presiona Ctrl+C para detener la aplicación."
 echo ""
 
-# Iniciar Flet
-if [ -d "backend/.venv" ]; then
-    backend/.venv/bin/flet run frontend/main.py
-else
-    flet run frontend/main.py
-fi
+exec python -m frontend.main
