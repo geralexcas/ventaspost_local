@@ -41,6 +41,9 @@ ENV/
 .DS_Store
 Thumbs.db
 
+# Local shell/tooling config (not part of the project)
+oh-my-fish/
+
 # Logs
 *.log
 /tmp/
