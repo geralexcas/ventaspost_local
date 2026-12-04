@@ -190,6 +190,7 @@ class ArticleService:
     def listar_articulos(
         db: Session,
         name: Optional[str] = None,
+        name_prefix: Optional[str] = None,
         code: Optional[str] = None,
         barcode: Optional[str] = None,
         category: Optional[str] = None,
@@ -207,6 +208,11 @@ class ArticleService:
 
         if name:
             query = query.filter(func.lower(Article.name).contains(name.strip().lower()))
+
+        if name_prefix:
+            query = query.filter(
+                func.lower(Article.name).startswith(name_prefix.strip().lower())
+            )
 
         if code:
             query = query.filter(Article.code == code.strip())

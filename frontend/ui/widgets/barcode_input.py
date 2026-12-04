@@ -27,7 +27,10 @@ class BarcodeInput(QLineEdit):
 
     def _emit_scan(self) -> None:
         text = self.text().strip()
-        if len(text) >= self.min_length:
+        if not text:
+            return
+        # Un código escaneado es numérico y largo; los nombres pueden ser cortos.
+        if len(text) >= self.min_length or any(character.isalpha() for character in text):
             self.barcode_scanned.emit(text)
             self.clear()
 

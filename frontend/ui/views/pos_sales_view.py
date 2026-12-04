@@ -5,9 +5,10 @@ from __future__ import annotations
 from decimal import Decimal, InvalidOperation
 from typing import Any, Dict, List, Optional
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QTimer, Qt, QStringListModel, Signal
 from PySide6.QtWidgets import (
     QComboBox,
+    QCompleter,
     QDialog,
     QDialogButtonBox,
     QFrame,
@@ -215,6 +216,10 @@ class PosSalesView(QWidget):
         self.sales_model = SaleTableModel()
         self.balance_model = BalanceReceiptTableModel()
         self.customers: List[Dict[str, Any]] = []
+        self._completers: Dict[QLineEdit, QCompleter] = {}
+        self._completion_models: Dict[QLineEdit, QStringListModel] = {}
+        self._completion_lookups: Dict[QLineEdit, Dict[str, Dict[str, Any]]] = {}
+        self._completion_timers: Dict[QLineEdit, QTimer] = {}
         self._build_ui()
         self.cart_model.rowsInserted.connect(lambda *_args: self._update_estimate())
         self.cart_model.rowsRemoved.connect(lambda *_args: self._update_estimate())
@@ -356,6 +361,8 @@ class PosSalesView(QWidget):
         self.status_label = QLabel("")
         self.status_label.setObjectName("MutedText")
         layout.addWidget(self.status_label)
+
+        self._setup_article_completion()
         return page
 
     def _build_receipts_tab(self) -> QWidget:
@@ -492,22 +499,129 @@ class PosSalesView(QWidget):
         )
 
     # --------------------------------------------------------------- add item
+    def _setup_article_completion(self) -> None:
+        """Sugiere artículos mientras se escribe (prefijo del nombre)."""
+        for field in (self.barcode_input, self.name_search_input):
+            model = QStringListModel(self)
+            completer = QCompleter(model, self)
+            completer.setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
+            completer.setFilterMode(Qt.MatchFlag.MatchStartsWith)
+            completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+            completer.setMaxVisibleItems(10)
+            field.setCompleter(completer)
+            completer.activated[str].connect(
+                lambda text, widget=field: self._on_completion_activated(widget, text)
+            )
+
+            timer = QTimer(self)
+            timer.setSingleShot(True)
+            timer.setInterval(250)
+            timer.timeout.connect(lambda widget=field: self._search_completions(widget))
+
+            field.textEdited.connect(
+                lambda _text, widget=field: self._schedule_completion(widget)
+            )
+            self._completers[field] = completer
+            self._completion_models[field] = model
+            self._completion_lookups[field] = {}
+            self._completion_timers[field] = timer
+
+    def _schedule_completion(self, field: QLineEdit) -> None:
+        term = field.text().strip()
+        # El campo de código de barras solo sugiere cuando se escribe un nombre;
+        # los dígitos se reservan para el lector de códigos.
+        is_name = any(character.isalpha() for character in term)
+        if len(term) < 2 or (field is self.barcode_input and not is_name):
+            self._clear_completions(field)
+            return
+        self._completion_timers[field].start()
+
+    def _search_completions(self, field: QLineEdit) -> None:
+        term = field.text().strip()
+        if len(term) < 2:
+            return
+        run_async(
+            lambda: self.inventory_service.suggest_articles(term),
+            on_success=lambda articles: self._apply_completions(field, term, articles),
+            on_error=lambda _message: None,
+        )
+
+    def _apply_completions(
+        self, field: QLineEdit, term: str, articles: List[Dict[str, Any]]
+    ) -> None:
+        # Descarta respuestas que llegan cuando el texto ya cambió.
+        if field.text().strip() != term:
+            return
+        prefix = term.lower()
+        matches = [
+            article
+            for article in articles or []
+            if str(article.get("name", "")).strip().lower().startswith(prefix)
+        ]
+        lookup: Dict[str, Dict[str, Any]] = {}
+        labels: List[str] = []
+        for article in matches[:20]:
+            name = str(article.get("name", "")).strip()
+            code = str(article.get("code", "")).strip()
+            label = f"{name} · {code}" if code else name
+            lookup[label] = article
+            labels.append(label)
+
+        self._completion_lookups[field] = lookup
+        self._completion_models[field].setStringList(labels)
+        completer = self._completers[field]
+        completer.setCompletionPrefix(term)
+        if labels:
+            completer.complete()
+            # Deja la primera sugerencia seleccionada para que Enter la añada.
+            completion_model = completer.completionModel()
+            if completion_model.rowCount() > 0:
+                completer.popup().setCurrentIndex(completion_model.index(0, 0))
+        else:
+            completer.popup().hide()
+
+    def _clear_completions(self, field: QLineEdit) -> None:
+        self._completion_timers[field].stop()
+        self._completion_lookups[field] = {}
+        self._completion_models[field].setStringList([])
+        self._completers[field].popup().hide()
+
+    def _on_completion_activated(self, field: QLineEdit, text: str) -> None:
+        article = self._completion_lookups[field].get(text)
+        if not article:
+            return
+        field.clear()
+        self._clear_completions(field)
+        self._add_article(article)
+
     def add_by_barcode(self, barcode: str) -> None:
+        code = (barcode or "").strip()
+        if not code:
+            return
         self.status_label.setText("Buscando código de barras…")
         run_async(
-            lambda: self.inventory_service.find_by_barcode(barcode),
-            on_success=self._on_barcode_result,
+            lambda: self.inventory_service.find_by_barcode(code),
+            on_success=lambda article: self._on_barcode_result(article, code),
             on_error=lambda message: self.status_label.setText(f"Error: {message}"),
         )
 
-    def _on_barcode_result(self, article: Optional[Dict[str, Any]]) -> None:
-        if not article:
-            self.status_label.setText("No existe un artículo con ese código de barras")
+    def _on_barcode_result(
+        self, article: Optional[Dict[str, Any]], code: str = ""
+    ) -> None:
+        if article:
+            self._add_article(article)
             return
-        self._add_article(article)
+        if any(character.isalpha() for character in code):
+            # No era un código de barras: se intenta por nombre.
+            self._add_by_name_term(code)
+            return
+        self.status_label.setText("No existe un artículo con ese código de barras")
 
     def add_by_name(self) -> None:
-        term = self.name_search_input.text().strip()
+        self._add_by_name_term(self.name_search_input.text())
+
+    def _add_by_name_term(self, term: str) -> None:
+        term = (term or "").strip()
         if not term:
             return
         self.status_label.setText("Buscando artículos…")

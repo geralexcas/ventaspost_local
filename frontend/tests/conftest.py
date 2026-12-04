@@ -194,6 +194,14 @@ class FakeInventoryService:
             return [article] if article else []
         return [row for row in self.articles if term.lower() in row["name"].lower()]
 
+    def suggest_articles(self, term: str) -> List[dict]:
+        prefix = (term or "").strip().lower()
+        return [
+            row
+            for row in self.articles
+            if row.get("active", True) and row["name"].lower().startswith(prefix)
+        ]
+
     def generate_barcode(self) -> str:
         return "1234567890128"
 

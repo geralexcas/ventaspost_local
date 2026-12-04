@@ -41,6 +41,14 @@ class InventoryService:
         data = self.client.list_articles(name=term, per_page=50)
         return data.get("articles", [])
 
+    def suggest_articles(self, term: str) -> List[Dict[str, Any]]:
+        """Return active articles whose name starts with ``term`` (autocomplete)."""
+        term = (term or "").strip()
+        if not term:
+            return []
+        data = self.client.list_articles(name_prefix=term, active=True, per_page=50)
+        return data.get("articles", [])
+
     def find_by_barcode(self, barcode: str) -> Optional[Dict[str, Any]]:
         barcode = (barcode or "").strip()
         if not barcode:

@@ -70,6 +70,7 @@ def crear_articulo(
 )
 def listar_articulos(
     name: Optional[str] = None,
+    name_prefix: Optional[str] = None,
     code: Optional[str] = None,
     barcode: Optional[str] = None,
     category: Optional[str] = None,
@@ -89,6 +90,7 @@ def listar_articulos(
     return ArticleService.listar_articulos(
         db=db,
         name=name,
+        name_prefix=name_prefix,
         code=code,
         barcode=barcode,
         category=category,

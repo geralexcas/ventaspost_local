@@ -187,3 +187,89 @@ def test_estimated_total_uses_decimal_math(
     view = _make_view(qtbot, fake_inventory, fake_partners, fake_sales, session_admin)
     view.cart_model.add_article(ARTICLE_A, "3")
     assert view.cart_model.total_estimated() == Decimal("36.00")
+
+
+def _add_memory_articles(inventory) -> None:
+    inventory.articles.extend(
+        [
+            {
+                "id": 3,
+                "code": "ART-003",
+                "name": "Memoria USB 32 GB",
+                "category": "Tecnología",
+                "cost": "5.00",
+                "price": "9.00",
+                "stock": "10.000",
+                "minimum_stock": "1.000",
+                "unit_of_measure": "unidad",
+                "taxable": True,
+                "active": True,
+                "serial_tracked": False,
+            },
+            {
+                "id": 4,
+                "code": "ART-004",
+                "name": "Tarjeta Memoria SD",
+                "category": "Tecnología",
+                "cost": "4.00",
+                "price": "7.00",
+                "stock": "10.000",
+                "minimum_stock": "1.000",
+                "unit_of_measure": "unidad",
+                "taxable": True,
+                "active": True,
+                "serial_tracked": False,
+            },
+        ]
+    )
+
+
+def test_name_search_suggests_articles_starting_with_term(
+    qtbot, fake_inventory, fake_partners, fake_sales, session_admin
+):
+    _add_memory_articles(fake_inventory)
+    view = _make_view(qtbot, fake_inventory, fake_partners, fake_sales, session_admin)
+
+    view.name_search_input.setFocus()
+    qtbot.keyClicks(view.name_search_input, "memoria")
+
+    label = "Memoria USB 32 GB · ART-003"
+    qtbot.waitUntil(
+        lambda: label in view._completion_lookups[view.name_search_input],
+        timeout=3000,
+    )
+    # Solo se sugieren coincidencias por prefijo, no por subcadena.
+    assert "Tarjeta Memoria SD · ART-004" not in view._completion_lookups[view.name_search_input]
+
+
+def test_barcode_field_suggests_names_and_adds_selected(
+    qtbot, fake_inventory, fake_partners, fake_sales, session_admin
+):
+    _add_memory_articles(fake_inventory)
+    view = _make_view(qtbot, fake_inventory, fake_partners, fake_sales, session_admin)
+
+    view.barcode_input.setFocus()
+    qtbot.keyClicks(view.barcode_input, "memo")
+
+    label = "Memoria USB 32 GB · ART-003"
+    qtbot.waitUntil(
+        lambda: label in view._completion_lookups[view.barcode_input],
+        timeout=3000,
+    )
+
+    view._on_completion_activated(view.barcode_input, label)
+    qtbot.waitUntil(lambda: view.cart_model.rowCount() == 1, timeout=3000)
+    assert view.cart_model.row_at(0)["article_id"] == 3
+
+
+def test_barcode_field_falls_back_to_name_search(
+    qtbot, fake_inventory, fake_partners, fake_sales, session_admin
+):
+    _add_memory_articles(fake_inventory)
+    view = _make_view(qtbot, fake_inventory, fake_partners, fake_sales, session_admin)
+
+    view.barcode_input.setText("memoria usb")
+    view.barcode_input.submit_text()
+
+    qtbot.waitUntil(lambda: view.cart_model.rowCount() == 1, timeout=3000)
+    assert view.cart_model.row_at(0)["article_id"] == 3

@@ -206,6 +206,13 @@ class TestT5ServicioCrearYListar:
         assert res_nombre["total"] == 1
         assert res_nombre["articles"][0].name == "Jugo de Naranja"
 
+        # Filtro por prefijo del nombre (autocompletado de ventas)
+        res_prefijo = ArticleService.listar_articulos(test_db, name_prefix="jug")
+        assert res_prefijo["total"] == 1
+        assert res_prefijo["articles"][0].name == "Jugo de Naranja"
+        res_prefijo_sin = ArticleService.listar_articulos(test_db, name_prefix="naranja")
+        assert res_prefijo_sin["total"] == 0
+
         # Filtro por categoría
         res_cat = ArticleService.listar_articulos(test_db, category="Bebidas")
         assert res_cat["total"] == 3
