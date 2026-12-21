@@ -1,23 +1,23 @@
 # Spec Activa
 
-**Spec actual**: 009 - Migración del frontend a PySide6
+**Spec actual**: 010 - Integridad de inventario y ventas
 
-**Nombre**: Migración del frontend a PySide6
+**Descripción**: Stock fraccionado, seriales en ventas y recepción, reparto de descuentos.
 
-**Descripción**: Sustitución de la capa Flet por una aplicación de escritorio PySide6 (Qt 6) que consume la misma API HTTP local. Incluye login por roles, panel, usuarios, proveedores/clientes, artículos e inventario, compras con OCR pendiente, ventas/recibos/saldos, tema QSS, concurrencia con QThreadPool y pruebas con pytest-qt. El backend FastAPI/SQLite no se modifica.
+**Estado**: Completada (2026-12-21). 838 pruebas aprobadas.
+**Versión**: 1.0
 
-**Estado**: ✅ Completada (2026-12-03). 16 tareas cerradas; 24 criterios de aceptación verificados; 821 pruebas en verde.
-**Versión**: 1.1
-
-**Fecha de inicio**: 2026-12-02
+**Fecha de inicio**: 2026-12-21
 
 **Responsable**: GeralexCas
 
-**Dependencias**: Specs 001, 002, 003, 005, 006, 007 y 008 (completadas).
+**Dependencias**: Specs 001, 002, 003, 005, 006, 007, 008 y 009 (completadas).
 
-**Última spec cerrada**: **009 - Migración del frontend a PySide6** (versión 1.1, completada 2026-12-03, 821 pruebas en verde).
+**Última spec cerrada**: **010 - Integridad de inventario y ventas** (versión 1.0, 2026-12-21).
 
-**Anterior cerrada**: **007 - Recibo de ventas, cobros y saldos de clientes** (versión 1.2, completada 2026-11-28, 751 pruebas en verde).
+**Anterior cerrada**: **009 - Migración del frontend a PySide6** (versión 1.1, completada 2026-12-03, 821 pruebas en verde).
+
+**Histórico**: **007 - Recibo de ventas, cobros y saldos de clientes** (versión 1.2, completada 2026-11-28, 751 pruebas en verde).
 
 ---
 
@@ -25,9 +25,9 @@
 
 Antes de implementar cualquier código, leer:
 1. [`docs/constitution.md`](../docs/constitution.md) - Reglas del proyecto
-2. [`specs/009-frontend-pyside6-migration/spec009.md`](./009-frontend-pyside6-migration/spec009.md) - Requisitos funcionales
-3. [`specs/009-frontend-pyside6-migration/plan.md`](./009-frontend-pyside6-migration/plan.md) - Plan de implementación
-4. [`specs/009-frontend-pyside6-migration/tasks.md`](./009-frontend-pyside6-migration/tasks.md) - Tareas detalladas
+2. [`specs/010-inventory-sales-integrity/spec010.md`](./010-inventory-sales-integrity/spec010.md) - Requisitos funcionales
+3. [`specs/010-inventory-sales-integrity/plan.md`](./010-inventory-sales-integrity/plan.md) - Plan de implementación
+4. [`specs/010-inventory-sales-integrity/tasks.md`](./010-inventory-sales-integrity/tasks.md) - Tareas detalladas
 
 ---
 
@@ -46,10 +46,9 @@ Antes de implementar cualquier código, leer:
 
 ## Siguientes Pasos
 
-1. Exponer `serial_tracked` en `ArticleResponse` para activar la selección real de seriales en el POS.
-2. Implementar endpoints de compras y OCR/Ollama en el backend.
-3. Definir el empaquetado del instalador Windows para PySide6.
-4. Pendiente transversal: T20 de la spec 004 (verificación manual en Windows).
+1. Implementar endpoints de compras y OCR/Ollama en el backend.
+2. Definir el empaquetado del instalador Windows para PySide6.
+3. Pendiente transversal: T20 de la spec 004 (verificación manual en Windows).
 
 **Cola de specs**: ninguna pendiente en esta cola.
 
@@ -82,3 +81,5 @@ Antes de implementar cualquier código, leer:
 | 2026-12-02 | Spec 009 creada y activada (migración del frontend a PySide6) | GeralexCas |
 | 2026-12-03 | Spec 009 completada (16 tareas; 18 criterios; 44 pruebas de UI nuevas; 821 pruebas en verde) | GeralexCas |
 | 2026-12-03 | Spec 009 revisada por QA y actualizada a 1.1 (24 criterios; aclaraciones y limitaciones; sin cambios de código) | GeralexCas |
+| 2026-12-21 | Spec 010 creada y activada | GeralexCas |
+| 2026-12-21 | Spec 010 completada en Linux. 838 pruebas aprobadas | GeralexCas |

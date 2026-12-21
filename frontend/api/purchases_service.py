@@ -40,10 +40,12 @@ class PurchasesService:
         purchase_cost: str,
         quantity: str,
         reference: Optional[str] = "Recepción manual de compra",
+        serials: Optional[list[str]] = None,
     ) -> Dict[str, Any]:
         """Register a manual stock reception using weighted-average costing."""
         return self.inventory.adjust_inventory(
-            article_id, purchase_cost=purchase_cost, quantity=quantity, reference=reference
+            article_id, purchase_cost=purchase_cost, quantity=quantity, reference=reference,
+            serials=serials,
         )
 
     def recent_entries(self, page: int = 1, per_page: int = 50) -> Dict[str, Any]:

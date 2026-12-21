@@ -9,6 +9,9 @@ Constitución: Punto 8 - Montos exactos con Decimal y redondeo a 2 decimales.
 from decimal import Decimal, ROUND_HALF_UP
 from datetime import datetime, timezone
 from typing import Optional, Dict, Any, Union
+from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
+from backend.app.services.serial_numbers import dar_de_alta_seriales
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
 from pydantic import ValidationError
@@ -92,6 +95,17 @@ class InventoryService:
                 detail="cantidad debe ser mayor a 0"
             )
 
+        if article.serial_tracked:
+            if quantity != len(ajuste_in.serials):
+                raise HTTPException(422, "Se requiere un número de serie por unidad recibida")
+            try:
+                dar_de_alta_seriales(db, article.id, ajuste_in.serials)
+            except IntegrityError as exc:
+                db.rollback()
+                raise HTTPException(409, "Conflicto al registrar los números de serie") from exc
+        elif ajuste_in.serials:
+            raise HTTPException(422, "Este artículo no admite números de serie")
+
         previous_stock = Decimal(str(article.stock))
         previous_cost = Decimal(str(article.cost))
 
@@ -160,8 +174,8 @@ class InventoryService:
         resultado = db.execute(
             Article.__table__.update()
             .where(Article.__table__.c.id == article_id)
-            .where(Article.__table__.c.stock >= quantity)
-            .values(stock=Article.__table__.c.stock - quantity)
+            .where(func.round(Article.__table__.c.stock, 3) >= quantity)
+            .values(stock=func.round(Article.__table__.c.stock - quantity, 3))
         )
         if resultado.rowcount != 1:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT,

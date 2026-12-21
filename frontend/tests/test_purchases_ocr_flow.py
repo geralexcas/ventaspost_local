@@ -68,3 +68,27 @@ def test_manual_reception_rejects_invalid_values(
     view.receive_stock()
     assert "cantidad debe ser mayor que cero" in view.status_label.text()
     assert fake_purchases.received == []
+
+
+def test_serial_reception_keeps_input_on_error(qtbot, fake_purchases, fake_inventory, monkeypatch):
+    calls = []
+
+    def reject(*args, **kwargs):
+        calls.append(kwargs)
+        raise ValueError("Serial duplicado")
+
+    monkeypatch.setattr(fake_purchases, "receive_stock", reject)
+    view = PurchasesView(fake_purchases, fake_inventory)
+    qtbot.addWidget(view)
+    qtbot.waitUntil(lambda: view.article_combo.count() > 1)
+    assert view.serial_input.isHidden()
+    view.articles[0]["serial_tracked"] = True
+    view.article_combo.setCurrentIndex(1)
+    assert not view.serial_input.isHidden()
+    view.cost_input.setText("3")
+    view.quantity_input.setText("2")
+    view.serial_input.setPlainText("AA\nBB")
+    view.receive_stock()
+    qtbot.waitUntil(lambda: view.receive_button.isEnabled())
+    assert calls == [{"serials": ["AA", "BB"]}]
+    assert view.serial_input.toPlainText() == "AA\nBB"

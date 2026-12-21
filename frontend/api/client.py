@@ -214,9 +214,12 @@ class ApiClient:
         return self.delete(f"/api/v1/articles/{article_id}", forzar_fisico=force)
 
     def adjust_inventory(
-        self, article_id: int, purchase_cost: str, quantity: str, reference: Optional[str] = None
+        self, article_id: int, purchase_cost: str, quantity: str, reference: Optional[str] = None,
+        serials: Optional[list[str]] = None,
     ) -> Dict[str, Any]:
         payload: Dict[str, Any] = {"purchase_cost": purchase_cost, "quantity": quantity}
+        if serials:
+            payload["serials"] = serials
         if reference:
             payload["reference"] = reference
         return self.post(f"/api/v1/articles/{article_id}/adjust-inventory", payload)

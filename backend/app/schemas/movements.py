@@ -16,6 +16,7 @@ class InventoryAdjustmentRequest(BaseModel):
     Request para ajustar inventario (nueva compra / entrada).
     RF-012: POST /api/v1/articles/{id}/adjust-inventory
     """
+    serials: List[str] = Field(default_factory=list)
     purchase_cost: Decimal = Field(..., description="Costo de la nueva compra (>= 0, máx 2 decimales)")
     quantity: Decimal = Field(..., description="Cantidad recibida (> 0, máx 3 decimales)")
 

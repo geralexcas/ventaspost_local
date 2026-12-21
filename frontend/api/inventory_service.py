@@ -72,8 +72,9 @@ class InventoryService:
         purchase_cost: str,
         quantity: str,
         reference: Optional[str] = None,
+        serials: Optional[list[str]] = None,
     ) -> Dict[str, Any]:
-        return self.client.adjust_inventory(article_id, purchase_cost, quantity, reference)
+        return self.client.adjust_inventory(article_id, purchase_cost, quantity, reference, serials=serials)
 
     def article_movements(self, article_id: int, page: int = 1, per_page: int = 50) -> Dict[str, Any]:
         return self.client.list_article_movements(article_id, page=page, per_page=per_page)

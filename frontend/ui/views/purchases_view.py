@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QPlainTextEdit,
     QPushButton,
     QTableView,
     QVBoxLayout,
@@ -115,6 +116,12 @@ class PurchasesView(QWidget):
         form.addWidget(QLabel("Referencia"), 2, 0)
         form.addWidget(self.reference_input, 2, 1, 1, 2)
         form.addWidget(self.receive_button, 2, 3)
+        self.serial_input = QPlainTextEdit()
+        self.serial_input.setPlaceholderText("Números de serie · uno por línea")
+        self.serial_input.setMaximumHeight(85)
+        self.serial_input.hide()
+        form.addWidget(self.serial_input, 3, 1, 1, 3)
+        self.article_combo.currentIndexChanged.connect(self._update_serial_input)
         layout.addWidget(reception)
 
         section = QLabel("Últimas entradas de inventario")
@@ -168,6 +175,12 @@ class PurchasesView(QWidget):
         self.status_label.setText(f"Error al cargar compras: {message}")
 
     # --------------------------------------------------------------- actions
+    def _update_serial_input(self) -> None:
+        article_id = self.article_combo.currentData()
+        tracked = any(a.get("serial_tracked") and a["id"] == article_id for a in self.articles)
+        self.serial_input.clear()
+        self.serial_input.setVisible(tracked)
+
     def receive_stock(self) -> None:
         article_id = self.article_combo.currentData()
         if article_id is None:
@@ -184,10 +197,13 @@ class PurchasesView(QWidget):
             return
 
         reference = self.reference_input.text().strip() or None
+        options = {}
+        if not self.serial_input.isHidden():
+            options["serials"] = self.serial_input.toPlainText().splitlines()
         self.receive_button.setDisabled(True)
         run_async(
             lambda: self.purchases_service.receive_stock(
-                int(article_id), str(cost), str(quantity), reference
+                int(article_id), str(cost), str(quantity), reference, **options
             ),
             on_success=self._on_received,
             on_error=self._on_receive_error,
@@ -203,6 +219,7 @@ class PurchasesView(QWidget):
         )
         self.cost_input.clear()
         self.quantity_input.clear()
+        self.serial_input.clear()
         self.reference_input.clear()
         self.refresh()
 

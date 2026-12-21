@@ -11,7 +11,7 @@ from decimal import Decimal, ROUND_HALF_UP, InvalidOperation
 from typing import Optional
 
 from fastapi import HTTPException, status
-from sqlalchemy import or_, text
+from sqlalchemy import func, or_, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -57,6 +57,8 @@ def calcular_totales(lineas: list, descuento: Decimal, tasa: Decimal) -> dict:
     subtotal_bruto = sum((Decimal(l["importe_bruto"]) for l in lineas), Decimal("0.00"))
     descuento = Decimal(descuento)
 
+    if not descuento.is_finite() or descuento != _redondear(descuento):
+        raise HTTPException(422, "El descuento admite hasta dos decimales")
     if descuento < 0 or descuento > subtotal_bruto:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                             detail="El descuento debe estar entre 0 y el subtotal bruto")
@@ -73,6 +75,16 @@ def calcular_totales(lineas: list, descuento: Decimal, tasa: Decimal) -> dict:
             parte = _redondear(descuento * bruto / subtotal_bruto)
         acumulado += parte
         partes.append(parte)
+
+    # Keep the last-line residual whenever it fits within that line.
+    carry = Decimal("0.00")
+    for index in reversed(range(len(partes))):
+        proposed = partes[index] + carry
+        gross = Decimal(lineas[index]["importe_bruto"])
+        partes[index] = min(gross, max(Decimal("0.00"), proposed))
+        carry = proposed - partes[index]
+        if not carry:
+            break
 
     base_gravada = Decimal("0.00")
     subtotal_exento = Decimal("0.00")
@@ -143,7 +155,10 @@ def _consumir_numero_recibo(db: Session) -> str:
 
 def _parsear_decimal(valor, campo: str) -> Decimal:
     try:
-        return Decimal(str(valor))
+        value = Decimal(str(valor))
+        if not value.is_finite():
+            raise ValueError
+        return value
     except (InvalidOperation, ValueError, TypeError):
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                             detail=f"{campo} debe ser un número válido")
@@ -160,6 +175,8 @@ def _validar_linea(db: Session, linea: dict) -> tuple:
                             detail="El artículo está inactivo y no puede venderse")
 
     cantidad = _parsear_decimal(linea.get("quantity"), "La cantidad")
+    if cantidad != cantidad.quantize(Decimal("0.001")):
+        raise HTTPException(422, "La cantidad admite hasta tres decimales")
     if cantidad <= 0:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                             detail="La cantidad debe ser mayor que cero")
@@ -197,6 +214,7 @@ def _validar_seriales(db: Session, articulo: Article, cantidad: Decimal, seriale
         fila = db.query(SerialNumber).filter(
             SerialNumber.article_id == articulo.id,
             SerialNumber.serial == valor,
+            SerialNumber.status == "in_stock",
         ).first()
         if fila is None or fila.status != "in_stock":
             raise HTTPException(status_code=status.HTTP_409_CONFLICT,
@@ -215,8 +233,11 @@ def _descontar_stock(db: Session, articulo: Article, cantidad: Decimal, recibo: 
         db, articulo.id, cantidad, user_id=user_id, reference=f"Recibo {recibo.numero}",
     )
     for fila in filas_serial:
-        fila.status = "sold"
-        fila.sold_receipt_id = recibo.id
+        updated = db.query(SerialNumber).filter(
+            SerialNumber.id == fila.id, SerialNumber.status == "in_stock"
+        ).update({"status": "sold", "sold_receipt_id": recibo.id})
+        if updated != 1:
+            raise HTTPException(409, "El serial ya no está disponible")
 
 
 def _validar_pagos(pagos: Optional[list], total: Decimal) -> list:
@@ -285,12 +306,17 @@ def crear_recibo(db: Session, customer_id: Optional[int], user_id: int,
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                             detail="El descuento no puede ser negativo")
 
+    seen_serial_ids = set()
     preparadas = []
     for linea in lineas:
         articulo, cantidad = _validar_linea(db, linea)
         precio = Decimal(articulo.price)
         bruto = _redondear(cantidad * precio)
         filas_serial = _validar_seriales(db, articulo, cantidad, linea.get("serials"))
+        for row in filas_serial:
+            if row.id in seen_serial_ids:
+                raise HTTPException(422, "Hay seriales repetidos entre líneas del recibo")
+            seen_serial_ids.add(row.id)
         preparadas.append({
             "articulo": articulo,
             "cantidad": cantidad,
@@ -404,7 +430,7 @@ def _reponer_stock(db: Session, recibo: SalesReceipt, user_id: int) -> None:
         db.execute(
             Article.__table__.update()
             .where(Article.__table__.c.id == articulo.id)
-            .values(stock=Article.__table__.c.stock + cantidad)
+            .values(stock=func.round(Article.__table__.c.stock + cantidad, 3))
         )
         db.add(InventoryMovement(
             article_id=articulo.id,

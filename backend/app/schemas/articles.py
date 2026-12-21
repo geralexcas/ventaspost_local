@@ -186,6 +186,7 @@ class ArticleResponse(BaseModel):
     category: Optional[str] = None
     active: bool
     taxable: bool = True
+    serial_tracked: bool = False
     created_at: str
     updated_at: Optional[str] = None
 
