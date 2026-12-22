@@ -16,71 +16,39 @@ atexit.register(shutil.rmtree, _RUTA_DATOS_TESTS, ignore_errors=True)
 
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker, Session
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
 from backend.app.db import Base, get_db
 from backend.app.main import app
 
-# Usar BD en memoria para tests
-SQLALCHEMY_DATABASE_URL = "sqlite:///:memory:"
 
-engine = create_engine(
-    SQLALCHEMY_DATABASE_URL,
-    connect_args={"check_same_thread": False},
-)
-
-TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+@pytest.fixture(autouse=True)
+def set_testing_env(monkeypatch):
+    monkeypatch.setenv("TESTING", "True")
 
 
-@pytest.fixture(scope="function", autouse=True)
-def set_testing_env():
-    """Establece variable de entorno para desactivar siembra automática."""
-    os.environ["TESTING"] = "True"
-    yield
-    if "TESTING" in os.environ:
-        del os.environ["TESTING"]
-
-
-@pytest.fixture(scope="function")
+@pytest.fixture
 def test_db():
-    """Crea una base de datos en memoria para cada test."""
-    # Crear tablas
-    Base.metadata.create_all(bind=engine)
-    
-    # Usar un contexto de prueba
-    connection = engine.connect()
-    transaction = connection.begin()
-    
-    # Crear una sesión
-    session = TestingSessionLocal(bind=connection)
-    
-    yield session
-    
-    # Rollback y cleanup
-    session.close()
-    transaction.rollback()
-    connection.close()
-    
-    # Borrar todas las tablas después de cada test
-    Base.metadata.drop_all(bind=engine)
+    """Una conexión por prueba, compartida con el hilo de TestClient."""
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    try:
+        Base.metadata.create_all(engine)
+        with Session(engine, autoflush=False) as session:
+            yield session
+    finally:
+        engine.dispose()
 
 
-@pytest.fixture(scope="function")
-def client(test_db):
-    """Cliente de prueba para la API."""
-    # Override get_db para usar la misma sesión de test_db
-    def override_get_db():
-        try:
-            yield test_db
-        finally:
-            pass
-
-    app.dependency_overrides[get_db] = override_get_db
-
-    with TestClient(app) as c:
-        yield c
-
-    # Limpiar overrides
-    app.dependency_overrides.clear()
+@pytest.fixture
+def client(test_db, monkeypatch):
+    """Usar la sesión aislada y restaurar las dependencias incluso si falla la prueba."""
+    monkeypatch.setitem(app.dependency_overrides, get_db, lambda: test_db)
+    with TestClient(app) as client:
+        yield client
 
 
 @pytest.fixture(scope="function")

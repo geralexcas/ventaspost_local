@@ -51,11 +51,11 @@ def cambiar_tasa_iva(db: Session, nueva_tasa) -> Decimal:
     try:
         tasa = Decimal(str(nueva_tasa))
     except (InvalidOperation, ValueError):
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                             detail="La tasa de IVA debe ser un número")
 
     if tasa < Decimal("0") or tasa > Decimal("1"):
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                             detail="La tasa de IVA debe estar entre 0 y 1")
 
     fila = db.query(CompanySetting).filter(CompanySetting.clave == CLAVE_TASA_IVA).first()

@@ -77,7 +77,7 @@ class BarcodeService:
                 return code
 
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"No se pudo generar un código de barras único tras {INTENTOS_MAXIMOS} intentos"
         )
 
@@ -90,7 +90,7 @@ class BarcodeService:
         """
         if not BarcodeService.validar_ean13(barcode):
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="codigo_barras debe ser un código EAN-13 válido de 13 dígitos"
             )
 

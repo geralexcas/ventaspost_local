@@ -69,7 +69,7 @@ def _decimal_o_422(valor: str, campo: str) -> Decimal:
     try:
         return Decimal(valor)
     except (InvalidOperation, TypeError):
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                             detail=f"{campo} debe ser un número válido")
 
 
@@ -107,7 +107,7 @@ def listar_ventas(
 ):
     """Lista recibos con filtros por fecha, cliente y estado (RF-079)."""
     if status_filtro is not None and status_filtro not in ("emitido", "anulado"):
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                             detail="El estado debe ser emitido o anulado")
     consulta = db.query(SalesReceipt)
     if customer_id is not None:

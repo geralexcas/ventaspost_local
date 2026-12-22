@@ -348,7 +348,7 @@ def cambiar_taxable_articulo(
     No altera recibos emitidos: cada línea guarda su propio indicador.
     """
     if "taxable" not in datos or not isinstance(datos["taxable"], bool):
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                             detail="El campo 'taxable' debe ser booleano")
     articulo = ArticleService.obtener_articulo(db, id)
     articulo.taxable = datos["taxable"]

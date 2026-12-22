@@ -57,7 +57,7 @@ class InventoryService:
             except ValidationError as exc:
                 # Contrato del servicio: validación fallida es error 422
                 raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                     detail=str(exc.errors()[0].get("msg", "datos de ajuste inválidos"))
                 )
 
@@ -85,13 +85,13 @@ class InventoryService:
 
         if purchase_cost < 0:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="costo_compra debe ser mayor o igual a 0"
             )
 
         if quantity <= 0:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="cantidad debe ser mayor a 0"
             )
 

@@ -273,3 +273,13 @@ def test_barcode_field_falls_back_to_name_search(
 
     qtbot.waitUntil(lambda: view.cart_model.rowCount() == 1, timeout=3000)
     assert view.cart_model.row_at(0)["article_id"] == 3
+
+
+def test_closed_register_blocks_operations(qtbot, fake_inventory, fake_partners, fake_sales, session_seller):
+    fake_sales.cash_status = lambda: "closed"
+    view = _make_view(qtbot, fake_inventory, fake_partners, fake_sales, session_seller)
+    view.show()
+    qtbot.waitUntil(lambda: "cerrada" in view.cash_label.text())
+    for button in (view.emit_button, view.payment_button, view.cancel_sale_button):
+        assert not button.isEnabled()
+    assert view.balance_query_button.isEnabled()

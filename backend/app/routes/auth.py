@@ -114,7 +114,7 @@ async def login(
     email_regex = r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'
     if not re.match(email_regex, login_data.correo):
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Correo electrónico inválido"
         )
     
@@ -122,7 +122,7 @@ async def login(
     errores_clave = UserService.validar_clave(login_data.clave)
     if errores_clave:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="La contraseña no cumple los requisitos: " + "; ".join(errores_clave)
         )
     

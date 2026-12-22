@@ -6,6 +6,7 @@ RF-072, RF-073, D-8, D-9, D-10.
 from decimal import Decimal
 
 import pytest
+from backend.app.services.cash_shifts import start
 from fastapi import HTTPException
 
 from backend.app.models import Article, Cliente, SalesReceipt, SalesReceiptLine, User, CompanySetting
@@ -53,6 +54,8 @@ def _linea(articulo, cantidad, precio=None):
 
 @pytest.fixture
 def usuario_venta(test_db, auth_tokens):
+    start(test_db, auth_tokens["vendedor_id"], "0")
+    test_db.commit()
     return test_db.query(User).filter(User.id == auth_tokens["vendedor_id"]).first()
 
 

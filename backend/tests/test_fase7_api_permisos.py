@@ -6,6 +6,7 @@ RF-071, RF-072, RF-075, RF-077, RF-078, RF-079.
 from decimal import Decimal
 
 import pytest
+from backend.app.services.cash_shifts import start
 
 from backend.app.models import Article, Cliente, Role, SalesReceipt, User
 from backend.app.services.auth import AuthService
@@ -51,6 +52,8 @@ def escenario(test_db):
     """Admin, vendedor, artículo y cliente listos para la API."""
     admin, h_admin = _usuario_con_token(test_db, "admin7@test.com", "admin")
     vendedor, h_vend = _usuario_con_token(test_db, "vend7@test.com", "vendedor")
+    start(test_db, vendedor.id, "0")
+    start(test_db, admin.id, "0")
     art = _articulo(test_db, "API-1")
     cli = _cliente(test_db, "Cliente API")
     test_db.commit()

@@ -25,19 +25,19 @@ def normalizar_seriales(seriales: Iterable[str]) -> List[str]:
         serial = (bruto or "").strip()
         if not serial:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Los números de serie no pueden estar vacíos",
             )
         if len(serial) > 100:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Cada número de serie admite como máximo 100 caracteres",
             )
         normalizados.append(serial)
 
     if len(set(normalizados)) != len(normalizados):
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Hay números de serie repetidos en la petición",
         )
     return normalizados

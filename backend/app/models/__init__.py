@@ -15,9 +15,10 @@ from backend.app.models.sales_receipt import SalesReceipt, SalesReceiptLine, Sal
 from backend.app.models.customer_payment import CustomerPayment, PaymentApplication
 from backend.app.models.customer_refund import CustomerRefund
 from backend.app.models.cash_movement import CashMovement
+from backend.app.models.cash_shift import CashShift, CashEntry, CashRequest
 
 __all__ = [
     "Role", "User", "SessionToken", "Article", "InventoryMovement", "Proveedor", "Cliente", "SerialNumber",
     "CompanySetting", "SalesReceipt", "SalesReceiptLine", "SalesReceiptPayment",
-    "CustomerPayment", "PaymentApplication", "CustomerRefund", "CashMovement",
+    "CustomerPayment", "PaymentApplication", "CustomerRefund", "CashMovement", "CashShift", "CashEntry", "CashRequest",
 ]

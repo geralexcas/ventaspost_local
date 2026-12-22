@@ -21,6 +21,7 @@ from backend.app.models import (
 )
 from backend.app.services.barcodes import BarcodeService
 from backend.app.services.inventory import InventoryService
+from backend.app.services import cash_shifts
 from backend.app.services.customer_balance import registrar_devolucion, sumar_saldo, validar_credito
 from backend.app.services.tax import obtener_tasa_iva
 
@@ -60,7 +61,7 @@ def calcular_totales(lineas: list, descuento: Decimal, tasa: Decimal) -> dict:
     if not descuento.is_finite() or descuento != _redondear(descuento):
         raise HTTPException(422, "El descuento admite hasta dos decimales")
     if descuento < 0 or descuento > subtotal_bruto:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                             detail="El descuento debe estar entre 0 y el subtotal bruto")
 
     partes = []
@@ -160,7 +161,7 @@ def _parsear_decimal(valor, campo: str) -> Decimal:
             raise ValueError
         return value
     except (InvalidOperation, ValueError, TypeError):
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                             detail=f"{campo} debe ser un número válido")
 
 
@@ -168,21 +169,21 @@ def _validar_linea(db: Session, linea: dict) -> tuple:
     """Valida una línea y devuelve (articulo, cantidad)."""
     articulo = db.query(Article).filter(Article.id == linea.get("article_id")).first()
     if articulo is None:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                             detail="El artículo de la línea no existe")
     if not articulo.active:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                             detail="El artículo está inactivo y no puede venderse")
 
     cantidad = _parsear_decimal(linea.get("quantity"), "La cantidad")
     if cantidad != cantidad.quantize(Decimal("0.001")):
         raise HTTPException(422, "La cantidad admite hasta tres decimales")
     if cantidad <= 0:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                             detail="La cantidad debe ser mayor que cero")
 
     if articulo.serial_tracked and cantidad != cantidad.to_integral_value():
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                             detail="Un artículo rastreable exige cantidad entera")
 
     return articulo, cantidad
@@ -197,16 +198,16 @@ def _validar_seriales(db: Session, articulo: Article, cantidad: Decimal, seriale
     """
     if not articulo.serial_tracked:
         if seriales:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                                 detail="El artículo no es rastreable por serial")
         return []
 
     seriales = list(seriales or [])
     if len(seriales) != len(set(seriales)):
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                             detail="Hay seriales repetidos en la línea")
     if len(seriales) != int(cantidad):
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                             detail="El número de seriales debe coincidir con la cantidad")
 
     filas = []
@@ -249,17 +250,17 @@ def _validar_pagos(pagos: Optional[list], total: Decimal) -> list:
     for pago in pagos or []:
         tipo = pago.get("tipo")
         if tipo not in ("efectivo", "plastico"):
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                                 detail="El cobro debe ser efectivo o plastico")
         importe = _parsear_decimal(pago.get("amount"), "El cobro")
         if importe <= 0:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                                 detail="Los cobros deben ser mayores que cero")
         inmediatos.append({"tipo": tipo, "amount": importe})
 
     suma_inmediata = sum((p["amount"] for p in inmediatos), Decimal("0.00"))
     if suma_inmediata > total:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                             detail="Efectivo y plástico no pueden superar el total del recibo")
 
     credito = total - suma_inmediata
@@ -289,21 +290,22 @@ def crear_recibo(db: Session, customer_id: Optional[int], user_id: int,
     Raises:
         HTTPException: 422 ante cualquier error de validación.
     """
+    cash_shifts.require_open(db, user_id)
     if customer_id is None:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                             detail="El recibo requiere un cliente")
     cliente = db.query(Cliente).filter(Cliente.id == customer_id).first()
     if cliente is None:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                             detail="El cliente no existe")
 
     if not lineas:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                             detail="El recibo debe tener al menos una línea")
 
     descuento_dec = _parsear_decimal(descuento, "El descuento")
     if descuento_dec < 0:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                             detail="El descuento no puede ser negativo")
 
     seen_serial_ids = set()
@@ -335,6 +337,8 @@ def crear_recibo(db: Session, customer_id: Optional[int], user_id: int,
 
     try:
         numero = _consumir_numero_recibo(db)
+        if not cobros:
+            cash_shifts.lock(db, user_id)
         recibo = SalesReceipt(
             numero=numero,
             customer_id=customer_id,
@@ -351,6 +355,8 @@ def crear_recibo(db: Session, customer_id: Optional[int], user_id: int,
         db.flush()
 
         for cobro in cobros:
+            cash_shifts.post(db, user_id, "sale", cobro["tipo"],
+                             cash_shifts.cents(cobro["amount"]), recibo.id)
             db.add(SalesReceiptPayment(
                 receipt_id=recibo.id,
                 tipo=cobro["tipo"],
@@ -413,7 +419,8 @@ def buscar_articulo_para_venta(db: Session, termino: str) -> Article:
 
 def _registrar_devolucion(db: Session, recibo: SalesReceipt, user_id: int) -> None:
     """Devolución en efectivo de lo abonado y reducción de saldo (RF-077). Sin commit."""
-    registrar_devolucion(db, recibo, user_id)
+    refund = registrar_devolucion(db, recibo, user_id)
+    cash_shifts.reverse_sale(db, recibo.id, user_id, refund)
 
 
 def _reponer_stock(db: Session, recibo: SalesReceipt, user_id: int) -> None:
@@ -468,9 +475,14 @@ def anular_recibo(db: Session, recibo_id: int, user_id: int) -> SalesReceipt:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="El recibo ya está anulado")
 
     try:
+        cash_shifts.lock(db, user_id)
+        changed = db.query(SalesReceipt).filter_by(id=recibo_id, status="emitido").update(
+            {"status": "anulado"}
+        )
+        if not changed:
+            raise HTTPException(409, "El recibo ya está anulado")
         _reponer_stock(db, recibo, user_id)
         _registrar_devolucion(db, recibo, user_id)
-        recibo.status = "anulado"
         db.commit()
     except Exception:
         db.rollback()

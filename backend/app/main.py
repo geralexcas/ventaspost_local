@@ -3,13 +3,26 @@ Aplicación principal de FastAPI para VentasPOS.
 Constitución: Punto 5 - Lógica fuera de la interfaz.
 """
 
+import os
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from backend.app.db import engine, Base, inicializar_bd
-from backend.app.models import Role, User, SessionToken
-from backend.app.routes import auth, users, articles, movements, proveedores, clientes, serial_numbers, company_settings, sales
+from backend.app.db import inicializar_bd
+from backend.app.routes import cash, auth, users, articles, movements, proveedores, clientes, serial_numbers, company_settings, sales
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Inicializar la base local antes de aceptar solicitudes."""
+    if os.getenv("TESTING") != "True":
+        inicializar_bd()
+        print("✓ Base de datos inicializada")
+    yield
+
 
 app = FastAPI(
+    lifespan=lifespan,
     title="VentasPOS API",
     description="API para el sistema VentasPOS Local",
     version="1.0.0",
@@ -36,17 +49,7 @@ app.include_router(clientes.router)
 app.include_router(serial_numbers.router)
 app.include_router(company_settings.router)
 app.include_router(sales.router)
-
-
-# Evento startup: inicializar base de datos
-@app.on_event("startup")
-def startup_event():
-    """Inicializar BD al arrancar la aplicación."""
-    # Verificar si estamos en modo test
-    import os
-    if os.getenv("TESTING") != "True":
-        inicializar_bd()
-        print("✓ Base de datos inicializada")
+app.include_router(cash.router)
 
 
 @app.get("/api/v1/health")

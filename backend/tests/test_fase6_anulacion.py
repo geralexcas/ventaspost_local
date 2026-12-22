@@ -6,6 +6,7 @@ RF-071, RF-073, RF-077, RF-078. D-7, D-9, D-12, D-13, D-14, R-5, R-7.
 from decimal import Decimal
 
 import pytest
+from backend.app.services.cash_shifts import start
 from fastapi import HTTPException
 
 from backend.app.models import (
@@ -70,6 +71,8 @@ def base(sesion_aislada):
     db = sesion_aislada
     vendedor = _usuario(db, "v@test.com", "vendedor")
     admin = _usuario(db, "a@test.com", "admin")
+    start(db, vendedor.id, "0")
+    start(db, admin.id, "0")
     cli = _cliente(db, "Cliente Anula")
     db.commit()
     return {"db": db, "vendedor": vendedor, "admin": admin, "cliente": cli}

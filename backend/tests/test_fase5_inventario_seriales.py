@@ -7,6 +7,7 @@ import threading
 from decimal import Decimal
 
 import pytest
+from backend.app.services.cash_shifts import start
 from fastapi import HTTPException
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -67,6 +68,8 @@ def _stock(db, art):
 
 @pytest.fixture
 def vendedor(test_db, auth_tokens):
+    start(test_db, auth_tokens["vendedor_id"], "0")
+    test_db.commit()
     return test_db.query(User).filter(User.id == auth_tokens["vendedor_id"]).first()
 
 
@@ -92,6 +95,8 @@ def _preparar_usuario(db):
     db.flush()
     usuario = User(correo="aislado@test.com", hash_clave="x", rol_id=rol.id, activo=True)
     db.add(usuario)
+    db.flush()
+    start(db, usuario.id, "0")
     db.commit()
     return usuario
 
@@ -245,6 +250,7 @@ def test_dos_ventas_por_la_ultima_unidad_solo_una_confirma(tmp_path, monkeypatch
     setup.flush()
     cli = Cliente(nombre="Concurrente", limite_credito=Decimal("100000.00"))
     setup.add(cli)
+    start(setup, u.id, "0")
     art = _articulo(setup, "CONC-1", stock="1.000")
     setup.commit()
     cli_id, art_id, user_id = cli.id, art.id, u.id
@@ -258,9 +264,9 @@ def test_dos_ventas_por_la_ultima_unidad_solo_una_confirma(tmp_path, monkeypatch
         db = Sesion()
         try:
             barrera.wait()
-            a = db.query(Article).get(art_id)
-            c = db.query(Cliente).get(cli_id)
-            usr = db.query(User).get(user_id)
+            a = db.get(Article, art_id)
+            c = db.get(Cliente, cli_id)
+            usr = db.get(User, user_id)
             crear_recibo(db, customer_id=c.id, user_id=usr.id,
                          lineas=[{"article_id": a.id, "quantity": "1", "unit_price": None}],
                          descuento="0.00", pagos=[{"tipo": "efectivo", "amount": "11.90"}])
@@ -282,7 +288,7 @@ def test_dos_ventas_por_la_ultima_unidad_solo_una_confirma(tmp_path, monkeypatch
     assert sorted(map(str, resultados)) == ["200", "409"], (resultados, errores)
 
     verificacion = Sesion()
-    assert Decimal(str(verificacion.query(Article).get(art_id).stock)) == Decimal("0.000")
+    assert Decimal(str(verificacion.get(Article, art_id).stock)) == Decimal("0.000")
     assert verificacion.query(SalesReceipt).count() == 1
     verificacion.close()
     motor.dispose()

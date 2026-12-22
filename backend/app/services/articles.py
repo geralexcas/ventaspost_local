@@ -118,7 +118,7 @@ class ArticleService:
         if supplier_id is not None:
             if db.query(Proveedor).filter(Proveedor.id == supplier_id).first() is None:
                 raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                     detail=f"El proveedor con ID {supplier_id} no existe",
                 )
 
@@ -129,13 +129,13 @@ class ArticleService:
 
         if rastreado and compra_qty > 0 and compra_qty != compra_qty.to_integral_value():
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="La cantidad comprada de artículos con número de serie debe ser entera",
             )
 
         if compra_qty > 0 and compra_costo is None:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="purchase_cost es obligatorio cuando hay compra",
             )
 
@@ -169,12 +169,12 @@ class ArticleService:
             if rastreado and compra_qty > 0:
                 if not seriales_in:
                     raise HTTPException(
-                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                         detail="Los artículos con número de serie requieren un serial por unidad comprada",
                     )
                 if len(seriales_in) != int(compra_qty):
                     raise HTTPException(
-                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                         detail="La cantidad de números de serie debe coincidir con la cantidad comprada",
                     )
                 dar_de_alta_seriales(db, articulo.id, seriales_in)

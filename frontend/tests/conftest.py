@@ -351,6 +351,9 @@ class FakePartnersService:
 
 
 class FakeSalesService:
+    def cash_status(self):
+        return "open"
+
     def __init__(self):
         self.created: List[dict] = []
         self.cancelled: List[int] = []

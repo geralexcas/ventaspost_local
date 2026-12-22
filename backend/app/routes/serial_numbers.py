@@ -100,7 +100,7 @@ def agregar_seriales(
     articulo = _articulo_o_404(db, article_id)
     if not articulo.serial_tracked:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="El artículo no está marcado para rastreo por número de serie",
         )
     try:

@@ -28,6 +28,7 @@ class NavItem:
 NAV_ITEMS: List[NavItem] = [
     NavItem("dashboard", "Panel", "▦"),
     NavItem("sales", "Ventas", "🛒"),
+    NavItem("cash", "Caja", "▣"),
     NavItem("products", "Artículos", "▤"),
     NavItem("partners", "Proveedores y clientes", "👥"),
     NavItem("purchases", "Compras / OCR", "📄", admin_only=True),

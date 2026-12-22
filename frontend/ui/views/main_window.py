@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 
 from frontend.config import APP_NAME
 from frontend.context import AppContext
+from frontend.ui.views.cash_view import CashView
 from frontend.ui.views.dashboard_view import DashboardView
 from frontend.ui.views.login_view import LoginView
 from frontend.ui.views.partners_view import PartnersView
@@ -57,7 +58,7 @@ class Workspace(QWidget):
 
     # -------------------------------------------------------------- routing
     def allowed_keys(self) -> list[str]:
-        keys = ["dashboard", "sales", "products", "partners"]
+        keys = ["dashboard", "sales", "cash", "products", "partners"]
         if self.context.session.is_admin:
             keys.extend(["purchases", "users"])
         return keys
@@ -71,6 +72,8 @@ class Workspace(QWidget):
             page = DashboardView(self.context.inventory)
             page.navigate_requested.connect(self.navigate)
             return page
+        if key == "cash":
+            return CashView(self.context.client, is_admin=admin)
         if key == "sales":
             return PosSalesView(
                 self.context.inventory,
@@ -140,6 +143,8 @@ class MainWindow(QMainWindow):
         self.workspace.logout_completed.connect(self._on_logout_completed)
         self.root.addWidget(self.workspace)
         self.root.setCurrentWidget(self.workspace)
+        if self.context.session.is_seller:
+            self.workspace.navigate("cash")
         self.setWindowTitle(f"{APP_NAME} — {self.context.session.display_name}")
 
     def _on_logout_completed(self) -> None:

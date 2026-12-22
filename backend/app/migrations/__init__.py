@@ -19,6 +19,8 @@ MIGRACIONES_REGISTRADAS = [
     "008_article_purchase_and_serials",
     "009_sales_receipts",
     "010_serial_sold_receipt",
+    "011_cash_shifts",
+    "012_cash_controls",
 ]
 
 

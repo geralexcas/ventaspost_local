@@ -11,6 +11,9 @@ class SalesService:
     def __init__(self, client: ApiClient):
         self.client = client
 
+    def cash_status(self) -> str:
+        return self.client.get("/api/v1/cash/status")["phase"]
+
     def create_sale(
         self,
         customer_id: int,

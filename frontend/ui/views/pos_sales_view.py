@@ -240,6 +240,9 @@ class PosSalesView(QWidget):
         )
         self.tax_label = QLabel("IVA: —")
         self.tax_label.setObjectName("Badge")
+        self.cash_label = QLabel("Consultando caja…")
+        self.cash_label.setObjectName("Badge")
+        header.add_action(self.cash_label)
         header.add_action(self.tax_label)
         layout.addWidget(header)
 
@@ -248,6 +251,23 @@ class PosSalesView(QWidget):
         self.tabs.addTab(self._build_pos_tab(), "Nueva venta")
         self.tabs.addTab(self._build_receipts_tab(), "Recibos")
         self.tabs.addTab(self._build_balances_tab(), "Saldos")
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.update_cash("loading")
+        run_async(self.sales_service.cash_status, on_success=self.update_cash,
+                  on_error=lambda _: self.update_cash("error"))
+
+    def update_cash(self, phase):
+        self.cash_label.setText({
+            "open": "● Caja abierta", "closed": "● Caja cerrada · Abrir en Caja",
+            "pending": "● Cierre pendiente", "counted": "● En arqueo",
+            "loading": "Consultando caja…",
+        }.get(phase, "Caja sin conexión"))
+        color = {"open": "#047857", "closed": "#b91c1c"}.get(phase, "#92400e")
+        self.cash_label.setStyleSheet(f"color: {color};")
+        for button in (self.emit_button, self.cancel_sale_button, self.payment_button):
+            button.setEnabled(phase == "open")
 
     def _build_pos_tab(self) -> QWidget:
         page = QWidget()

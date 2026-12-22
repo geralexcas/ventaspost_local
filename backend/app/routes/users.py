@@ -189,12 +189,12 @@ async def crear_usuario(
     except ValueError as e:
         if "Correo electrónico inválido" in str(e):
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Correo electrónico inválido"
             )
         elif "La contraseña no cumple los requisitos" in str(e):
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail=str(e)
             )
         elif "El correo ya está en uso" in str(e):
@@ -204,7 +204,7 @@ async def crear_usuario(
             )
         elif "Rol" in str(e) and "no existe" in str(e):
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail=str(e)
             )
         else:
@@ -266,7 +266,7 @@ async def actualizar_usuario(
     except ValueError as e:
         if "Correo electrónico inválido" in str(e):
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Correo electrónico inválido"
             )
         elif "El correo ya está en uso" in str(e):
@@ -276,7 +276,7 @@ async def actualizar_usuario(
             )
         elif "Rol" in str(e) and "no existe" in str(e):
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail=str(e)
             )
         elif "No se puede quitar el rol admin" in str(e):

@@ -1,21 +1,20 @@
 # Spec Activa
 
-**Spec actual**: 010 - Integridad de inventario y ventas
+**Spec actual**: 011 - Apertura, arqueo y cierre de caja
 
-**Descripción**: Stock fraccionado, seriales en ventas y recepción, reparto de descuentos.
+**Descripción**: Turnos por usuario, movimientos de efectivo, conciliación e historial.
 
-**Estado**: Completada (2026-12-21). 838 pruebas aprobadas.
-**Versión**: 1.0
-
+**Estado**: Completada en Linux (2026-12-21). 850 pruebas aprobadas sin advertencias.
+**Versión**: 1.2
 **Fecha de inicio**: 2026-12-21
-
 **Responsable**: GeralexCas
+**Dependencias**: 001, 007, 009 y 010.
 
-**Dependencias**: Specs 001, 002, 003, 005, 006, 007, 008 y 009 (completadas).
+**Última spec cerrada**: **011 - Apertura, arqueo y cierre de caja** (versión 1.2, 2026-12-21).
 
-**Última spec cerrada**: **010 - Integridad de inventario y ventas** (versión 1.0, 2026-12-21).
+**Anterior cerrada**: **010 - Integridad de inventario y ventas** (versión 1.0, 2026-12-21).
 
-**Anterior cerrada**: **009 - Migración del frontend a PySide6** (versión 1.1, completada 2026-12-03, 821 pruebas en verde).
+**Histórico**: **009 - Migración del frontend a PySide6** (versión 1.1, completada 2026-12-03, 821 pruebas en verde).
 
 **Histórico**: **007 - Recibo de ventas, cobros y saldos de clientes** (versión 1.2, completada 2026-11-28, 751 pruebas en verde).
 
@@ -25,9 +24,9 @@
 
 Antes de implementar cualquier código, leer:
 1. [`docs/constitution.md`](../docs/constitution.md) - Reglas del proyecto
-2. [`specs/010-inventory-sales-integrity/spec010.md`](./010-inventory-sales-integrity/spec010.md) - Requisitos funcionales
-3. [`specs/010-inventory-sales-integrity/plan.md`](./010-inventory-sales-integrity/plan.md) - Plan de implementación
-4. [`specs/010-inventory-sales-integrity/tasks.md`](./010-inventory-sales-integrity/tasks.md) - Tareas detalladas
+2. [`specs/011-cash-shifts/spec011.md`](./011-cash-shifts/spec011.md) - Requisitos funcionales
+3. [`specs/011-cash-shifts/plan.md`](./011-cash-shifts/plan.md) - Plan de implementación
+4. [`specs/011-cash-shifts/tasks.md`](./011-cash-shifts/tasks.md) - Tareas detalladas
 
 ---
 
@@ -83,3 +82,9 @@ Antes de implementar cualquier código, leer:
 | 2026-12-03 | Spec 009 revisada por QA y actualizada a 1.1 (24 criterios; aclaraciones y limitaciones; sin cambios de código) | GeralexCas |
 | 2026-12-21 | Spec 010 creada y activada | GeralexCas |
 | 2026-12-21 | Spec 010 completada en Linux. 838 pruebas aprobadas | GeralexCas |
+| 2026-12-21 | Spec 011 creada y activada | GeralexCas |
+| 2026-12-21 | Spec 011 completada en Linux. 844 pruebas aprobadas | GeralexCas |
+| 2026-12-21 | Spec 011 reabierta para versión 1.1 | GeralexCas |
+| 2026-12-21 | Spec 011 versión 1.1 completada en Linux. 847 pruebas aprobadas | GeralexCas |
+| 2026-12-21 | Spec 011 versión 1.2 activada para compatibilidad técnica | GeralexCas |
+| 2026-12-21 | Spec 011 versión 1.2 completada en Linux. 850 pruebas aprobadas sin advertencias | GeralexCas |

@@ -9,6 +9,7 @@ from typing import Optional
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from backend.app.services import cash_shifts
 from backend.app.models import (
     Cliente, CustomerPayment, CustomerRefund, PaymentApplication, SalesReceipt, SalesReceiptPayment,
 )
@@ -33,11 +34,11 @@ def validar_credito(cliente: Cliente, importe_credito: Decimal) -> None:
         return
     limite = _dec(cliente.limite_credito)
     if limite <= 0:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                             detail="El cliente no tiene límite de crédito")
     disponible = limite - _dec(cliente.saldo_pendiente)
     if importe_credito > disponible:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                             detail="El crédito supera el saldo disponible del cliente")
 
 
@@ -45,7 +46,7 @@ def sumar_saldo(db: Session, cliente: Cliente, importe: Decimal) -> None:
     """Suma un crédito al saldo pendiente del cliente (sin commit; lo hace el llamador)."""
     nuevo = _dec(cliente.saldo_pendiente) + importe
     if nuevo < 0:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                             detail="El saldo pendiente no puede ser negativo")
     cliente.saldo_pendiente = nuevo
 
@@ -75,19 +76,22 @@ def registrar_abono(db: Session, customer_id: int, importe, forma: str, user_id:
 
     importe = _dec(importe)
     if importe <= 0:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                             detail="El abono debe ser mayor que cero")
     if forma not in ("efectivo", "plastico"):
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                             detail="La forma de pago del abono debe ser efectivo o plastico")
     if importe > _dec(cliente.saldo_pendiente):
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                             detail="El abono supera el saldo pendiente del cliente")
 
+    payment_cents = cash_shifts.cents(importe)
+    cash_shifts.lock(db, user_id)
     abono = CustomerPayment(customer_id=customer_id, amount=importe, forma=forma, user_id=user_id)
     db.add(abono)
     db.flush()
 
+    cash_shifts.post(db, user_id, "payment", forma, payment_cents, abono.id)
     restante = importe
     recibos = (
         db.query(SalesReceipt)

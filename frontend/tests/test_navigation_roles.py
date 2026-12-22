@@ -16,6 +16,7 @@ def test_sidebar_admin_sees_every_section(qtbot):
     assert sidebar.nav_keys() == [
         "dashboard",
         "sales",
+        "cash",
         "products",
         "partners",
         "purchases",
@@ -30,7 +31,7 @@ def test_sidebar_seller_hides_admin_sections(qtbot):
     qtbot.addWidget(sidebar)
     sidebar.set_user({"id": 2, "correo": "vendedor@test.com", "rol": "vendedor"})
 
-    assert sidebar.nav_keys() == ["dashboard", "sales", "products", "partners"]
+    assert sidebar.nav_keys() == ["dashboard", "sales", "cash", "products", "partners"]
     assert sidebar.button_for("users") is None
     assert sidebar.button_for("purchases") is None
 
@@ -57,6 +58,7 @@ def test_workspace_admin_sections(
     assert workspace.allowed_keys() == [
         "dashboard",
         "sales",
+        "cash",
         "products",
         "partners",
         "purchases",
